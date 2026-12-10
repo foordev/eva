@@ -112,7 +112,7 @@ What the page is not: not the dashboard. The admin view that writes keys is a se
 
 A second reel, sent 10 December 2026: <https://www.facebook.com/share/r/1A3aRmW1Ab/>, which resolves to `facebook.com/reel/29031941809792499`. 13.8 seconds, 1080x1920, 30 fps, AV1. It was downloaded and read frame by frame at 2 fps (28 frames) plus close crops of the monitor, rather than reasoned about from the link. The frames are not committed here: the reel is someone else's work, so this doc describes what is on screen and the reel stays the source.
 
-This is not the Kalmax teaser. It is a build reel by the same maker (Ruben Mouradian): a montage of him designing and then showing a JARVIS-shaped interface on his desk, cut together with cinematic effects.
+This is not the Kalmax teaser. It is a build reel by the same maker (Ruben Mouradian): a montage of him designing and then showing a JARVIS-shaped interface on his desk, cut together with cinematic effects. The teaser itself turned up as the third reference below, which is why this one could be read for its design rather than for its marketing.
 
 ### What is actually on screen
 
@@ -172,6 +172,61 @@ We already had eight states and a rule that the orb is a state display fed by th
 - **Local-first.** The presence is a WebGL scene in the loopback page, drawn on the laptop's own GPU: no cloud rendering, no downloaded 3D assets, no video stream to any other device, no network at all once the page has loaded. If a look cannot be drawn locally and cheaply, it does not ship.
 - **The approval gate.** The reference has no approval concept anywhere in it, which is the gap that matters most: a beautiful presence with no gate is exactly the failure this design exists to prevent. So the presence can show `waiting_approval`, and it can never approve anything. Cards are minted by the runner, hashed, single-use, and decided on the page or the phone, never by the orb and never by the model.
 - **Battery and a laptop GPU.** Target 60 fps at 1080p with the whole scene under about 2 ms of GPU time: one fragment shader for the grid and bloom, instanced points for the particles, no post-processing stack. Idle drops to 15 fps, a hidden tab stops rendering entirely, and `prefers-reduced-motion` swaps the breathing and drift for a static frame with the state colour. A fan spinning up while eva waits for a message would be its own kind of wrong.
+
+## Third reference: the Kalmex teaser, read frame by frame
+
+A third reel, sent 10 December 2026, this time about the homescreen: <https://www.facebook.com/share/r/1AAKCca1sw/>. Downloaded and read the same way: 15.2 s, 1440x2560, 30 fps, AV1, 30 frames at 2 fps plus full-resolution stills and crops of the ring, the login card and the wordmark. The frames are not committed, for the same reason as before.
+
+Unlike the second reel, this one is a **product teaser**, not a build log: its own login card reads "Log in to Kalmex", and it ends on a wordmark and a call to action ("that's the next build"). That matters for what follows, because most of what is on screen is marketing rather than interface.
+
+### What is actually on screen
+
+**The homescreen (0 to 3 s).** A cyan point-cloud core inside two dashed orbit circles, inside a thick gold ring with a soft bloom, on a dark navy field with a horizon line, a sparse starfield and thin gold and cyan light streaks crossing the frame. A vertical dashed axis runs down the centre. Top right, in small mono caps: `DAY 12/100`. Underneath, in large white sans, the caption "My AI assistant started with one HUD". The caption is teaser copy on black; the interface is only the top third.
+
+**The montage (3 to 7 s).** A blue particle head with a warm amber core over an audio-waveform landscape, with a tiny `STATUS: LISTENING` pinned beside it, then a violet holographic female figure. These are cuts, not screens.
+
+**The ring as a container (7 to 11 s).** The presence gives way to a form inside the same circle: "WELCOME BACK / Log in to Kalmex", an email field and a password field with glowing cyan borders, "Forgot your password?", a gold "Log in" button, "New to Kalmex? Sign up". Captions "Now I'm", "going bigger".
+
+**The brand (11 to 15 s).** The ring opens into a wider composition, the wordmark appears, then a particle sphere in a ring, captions "one for your business", "that's the next build".
+
+### What it adds that we do not already have
+
+Five things, and only one of them is structural:
+
+| Idea | Ours today |
+| --- | --- |
+| The ring as the frame for content that needs you | we have a ring, but content lives in the left rail |
+| A particle core instead of a smooth bloom | a smooth bloom with drifting points around it |
+| Dashed orbit rings around the presence | one closed ring, no orbit |
+| A long-horizon counter (`DAY 12/100`) | per-run telemetry in the right rail |
+| A space backdrop with light streaks | a workspace grid and a receding floor |
+
+Everything else in it we already have: full-bleed HUD, hairlines, corner ticks, one centred presence, small mono telemetry, a state label (ours sits under the orb, theirs pins it beside the face).
+
+### What we take
+
+**Nothing structural.** Two candidates, and each fails for a reason rather than a taste:
+
+- **The ring as the approval card's frame.** It works for the login form because a login is two fields and two buttons. Our card has to show a literal command, a path, a tier and a rule, and the command has to be readable exactly. A circle throws away the width monospace needs, and it covers the orb while the card is up, which is the one moment the state must stay visible. The card stays in the rail, where a rectangle suits what it carries.
+- **The particle core.** Held, not rejected. It is a change inside an existing state rather than new surface, it is cheap on a 2D canvas, and it would make `idle` read as computed rather than as a lamp. What it is waiting for is the frame-cost measurement on his GPU: adding particles before measuring the budget is how a quiet page starts a fan.
+
+### What we reject, and why
+
+- **Gold as permanent chrome.** Amber is the one colour that means "this needs you" (`waiting_approval`). Spending it on a decorative ring would weaken the single colour decision that carries meaning, and the reel uses it as brand furniture.
+- **The space backdrop and the light streaks.** They are what make it read as a film. Ours has to read as an instrument on a laptop, and the grid is doing work the starfield would not.
+- **The humanoid and the face.** Rejected in the second reference for the same reason, and more so here: the face in this reel carries `STATUS: LISTENING` beside it, which is the always-on assistant idiom we have spent the whole design avoiding.
+- **The login and sign-up form.** An accounts surface we do not have. The page is loopback with a session token; a login inside the presence would imply both an account and that the presence is the thing you authenticate to.
+- **The captions and "that's the next build".** Teaser copy. It is the one thing in the reel that is definitely not for us.
+
+### Where the holds apply
+
+Both, and the second one is the sharper conflict. The reel's core idiom is an assistant that is always present, always listening and something you log into. Our second hold says nothing in the page may imply the microphone is open or that the presence can approve anything. So the parts we would most want to copy, the pinned `LISTENING` label and the face that holds a conversation, are exactly the parts we must not.
+
+### What this reference actually says to him
+
+That the homescreen could be a single presence with almost nothing around it. It already is: our page has one centred presence, two narrow rails and a status bar, and the rails are empty most of the time. What the reel shows that is genuinely different is the *absence* of everything else, which is a teaser's luxury: it never has to show a command, a tier, a failure or a card. We do, and those are the things that make the page useful.
+
+**Verdict: it adds surface without adding use.** He has not used the page yet, so a redesign built from this would be a guess about what is missing rather than a fix for something he hit. If he wants one thing out of it, the honest candidate is the particle core, and that waits on a measurement.
 
 ### What the reel does not answer
 

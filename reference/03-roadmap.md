@@ -156,6 +156,8 @@ What this milestone does not cover, stated rather than implied: the summary text
 
 Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (a state-driven orb, wake line by name, personality fragment), speech in and out, push to talk with barge-in, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [05-presence.md](05-presence.md), [01-architecture.md](01-architecture.md#the-local-page-and-the-state-stream), [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#approvals-on-the-local-page).
 
+A third reference, sent 10 December 2026, was read frame by frame and adds nothing structural: it is a product teaser whose homescreen is a presence inside a gold ring, and the parts worth copying are the parts the second hold forbids. The reasoning, with the frame-by-frame description, is in [05-presence](05-presence.md#third-reference-the-kalmex-teaser-read-frame-by-frame).
+
 **Half built on 10 December 2026.** The page, the presence, the state stream, the
 cards and the stop button exist; the voice half does not. What is there and what
 is not, against the list below:
