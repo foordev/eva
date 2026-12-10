@@ -55,7 +55,7 @@ That is the whole of v1. Everything else is a later milestone.
 | **runner** | laptop | The only thing with real machine access. Executes approved tool calls, streams results back |
 | **relay** | small hosted service | A pipe between my phone and the laptop. Outbound-only from the laptop, so no ports, no NAT problems. Keeps no history |
 | **channels** | hosted | Telegram bot, web page. Turns my messages into relay traffic and answers back |
-| **memory** | laptop | SQLite: conversations, runs, tool calls, approvals, facts. Search plus optional embeddings |
+| **memory** | laptop | SQLite: conversations, runs, tool calls, approvals, facts, wakes. Search plus optional embeddings. It also keeps the agent's own clock, so a reminder or a "check this every 20 minutes" survives a restart |
 | **integrations** | laptop, talking to provider-hosted MCP servers | Account access: Gmail, Calendar, Drive, Docs, Sheets, Notion. Tokens in the OS keyring, calls through the same policy engine |
 
 The important split: **the model calls happen on the laptop, not on the server.** Keys never leave the machine, the relay never sees a prompt, and the hosted side stays cheap and dumb. The cost is that the laptop has to be awake. That is an acceptable v1 trade, and the relay can queue for a few minutes and tell me when the machine is asleep.

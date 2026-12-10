@@ -113,6 +113,35 @@ Two facts about the transport, from the verification pass: the SDK advertises bo
 
 Why the split: the model process must never be the process with a shell. `core` can crash, be prompt-injected, or run a model that hallucinates a tool name, and the worst outcome is a rejected job, not a command.
 
+## Tools and skills are two layers
+
+**Tools are code.** `fs.read`, `shell.exec`, `web.fetch`, `screen.capture`, `memory.search`, and every MCP tool. Each has an input schema, an executor in the runner, and a row in the tier table. A tool is the only thing in this system that can change anything.
+
+**Skills are text.** A procedure written down: how a release gets cut, the checklist for a PDF invoice, how to drive Hyprland without breaking a window layout. A skill is loaded when a task matches and injected into the prompt as guidance. It carries no permissions, because it cannot act.
+
+Why the split earns its keep:
+
+- **Capability grows without retraining.** A new tool is a schema plus an executor. A new skill is a file. Neither means rewriting the system prompt or changing models.
+- **What the agent was told is inspectable.** A skill is a document he can read, diff, delete and rewrite. A behaviour baked into a prompt string is none of those things.
+- **The permission boundary stays in one place.** Skills never appear in the tier table, so nobody has to reason about whether a paragraph of prose was allowed to do something. A skill that says "run the migration" is advice; the `shell.exec` it leads to still needs its card.
+- **The asymmetry is deliberate.** The agent can write a skill, because that is a memory write. It cannot add a tool, because that is a code change and a new row in the policy.
+
+Where skills live is still open: a folder in the repo, or rows in SQLite so they can be edited from the phone. A skill may carry a hint such as "this needs `shell.exec` at ask", and the hint is advice to the model, never policy.
+
+## Wakes: the agent's own clock
+
+Two capabilities decide whether this is an agent or a chat window with hands: it remembers across runs, and it can schedule its own future work. Memory is M3 and described below. The clock is the same table.
+
+A wake is a row with three kinds:
+
+- **at a time**: "remind me at 18:30".
+- **on an event**: a message from a person, a calendar change, a file appearing. The app already does this for inbound messages; the difference is the agent creating one for itself.
+- **on a condition checked on a cadence**: "check the build every 20 minutes and tell me when it goes red". The condition is text the model wrote; the runner evaluates it on the schedule.
+
+The runner owns execution, not the model. A wake fires as an ordinary run with its own prompt and a fresh context, so a fired wake cannot inherit a stale instruction from the chat that created it. A wake that comes due while the laptop is asleep is delivered late with the delay stated, never silently dropped, and whether missed fires are replayed or collapsed is [open question 24](04-open-questions.md).
+
+Why this is not a shell timer: `sleep 3600 && ...` dies with the process, is invisible in the UI, cannot be cancelled from the phone, and leaves nothing in the audit log.
+
 ## The protocol
 
 Versioned zod messages, one file, shared by runner, relay and channels. `protocol: 1` in every handshake so a stale runner is refused instead of half-working.
@@ -151,11 +180,12 @@ runs(id, conversation_id, started_at, ended_at, status, model, steps, cost_usd)
 tool_calls(id, run_id, tool, input_json, output_json, status, duration_ms, approved_by)
 approvals(id, tool_call_id, requested_at, decided_at, decision, by)
 facts(id, subject, body, source, created_at)         -- durable things worth remembering
+wakes(id, kind, at, condition, prompt, conversation_id, created_by, fired_at, outcome)
 facts_fts                                            -- FTS5 over facts
 summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per N turns
 ```
 
-- The database is the audit log. Anything that happened shows up as a `tool_call` row.
+- The database is the audit log. Anything that happened shows up as a `tool_call` row, and every wake shows up as a `wakes` row with the run it produced.
 - Long conversations are compacted: every N turns, `roles.summary` rewrites a rolling summary and older turns are only kept raw on disk, not sent to the model.
 - Retrieval for the system prompt: last few turns verbatim, the rolling summary, and the top-k facts for the current message (FTS5 first; embeddings later if keyword search is not enough).
 

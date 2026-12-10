@@ -78,7 +78,7 @@ packages/protocol/ zod shapes shared across every boundary
 | [reference/00-plan.md](reference/00-plan.md) | What eva is, v1 scope, non-goals, why the build order is what it is, effort and cost |
 | [reference/01-architecture.md](reference/01-architecture.md) | The moving parts, the runner/relay protocol, package layout, model routing, storage |
 | [reference/02-security.md](reference/02-security.md) | Threat model, approval tiers, secrets, prompt injection, kill switch, audit trail |
-| [reference/03-roadmap.md](reference/03-roadmap.md) | M0 to M5 with acceptance tests, including M2.5 integrations and M4.5 screen and input |
+| [reference/03-roadmap.md](reference/03-roadmap.md) | M0 to M5 with acceptance tests, including M1.5 the project sandbox, M2.5 integrations, M3 memory and wakes, and M4.5 screen and input |
 | [reference/04-open-questions.md](reference/04-open-questions.md) | The decisions still open, each with the default I would pick |
 | [reference/05-presence.md](reference/05-presence.md) | The Kalmax reel as the reference, what it shows, and the presence layer we build to beat it |
 | [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |

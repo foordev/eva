@@ -44,6 +44,8 @@ Reference: [01-architecture](reference/01-architecture.md)
 
 **Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool. And whether a container job should count as auto at the keyboard, which is what `medium` means today for `sandbox.exec`.
 
+**Tools and skills are different layers.** A tool is code: a schema, an executor in the runner, and a row in the tier table, and it is the only thing in the system that can change anything. A skill is a written procedure, loaded when a task matches and injected as guidance. A skill carries no permissions because it cannot act, so capability grows without retraining a model or rewriting the system prompt, and every procedure the agent was given stays a document he can read, diff and delete. Detail in [01-architecture](reference/01-architecture.md).
+
 Reference: [02-security](reference/02-security.md)
 
 ## 5. Integrations
@@ -58,13 +60,17 @@ Reference: [02-security](reference/02-security.md)
 
 Reference: [07-integrations](reference/07-integrations.md)
 
-## 6. Memory
+## 6. Memory, and the clock
 
 **Decided:** local SQLite on the laptop. Recent turns verbatim, a rolling summary per conversation, a facts table with keyword search to start. Nothing about me leaves the machine except what a model call needs.
 
-**Why:** memory is the difference between an agent and a command line, and it is the most personal data in the system, so it stays on a disk I own.
+**Decided too: the agent keeps its own time.** It can schedule its own future work, as a wake that fires at a time, on an event, or on a condition it checks on a cadence, and the runner owns execution. Wakes live in the same database as memory, so they survive a restart and show up in the audit log.
 
-**Still open:** when embeddings earn their keep, and whether memory ever syncs to a second machine.
+**Why:** those two capabilities are the difference between an agent and a chat window with hands. Remembering across runs is what makes the second conversation better than the first, and a wake is how "remind me at seven" or "tell me when the build goes red" works without me sitting in the conversation holding it open. `sleep 3600 && ...` in a shell is not that: it dies with the process, cannot be cancelled from the phone, and leaves no trace.
+
+**Still open:** when embeddings earn their keep, whether memory ever syncs to a second machine, and what happens to a wake that came due while the laptop was asleep ([open question 24](reference/04-open-questions.md)). Neither memory across runs nor wakes is built yet; both are M3.
+
+Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
 
 Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
 

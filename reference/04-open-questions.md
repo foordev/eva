@@ -137,3 +137,16 @@ Both work and both are rootless, which is the part that matters. Podman runs con
 aerovato's `container` gives a person a persistent dev shell per project with their coding harnesses already installed. That is a different product from `sandbox.exec`: it mounts the project read-write, mounts harness configs and optionally `~/.ssh` into the container, keeps network access, and stops containers that have had no attached shell for five minutes. Useful to him directly, wrong to put under an approval card.
 
 **Default: no. eva does not wrap or depend on it in v1. If he installs it for his own sessions, eva leaves it alone. Revisit only if he ends up living in it, and then as one action that opens his workspace, not as the thing `sandbox.exec` relies on.**
+## 23. When does the container stop being enough?
+
+A container shares the host kernel. That is the right trade while the code inside it is his: a project he wrote, its build, its tests. It stops being right the day eva runs code that came from someone else, because then a kernel bug or a container escape is the difference between a bad afternoon and a compromised laptop.
+
+The next rung exists. A microVM has its own kernel, and Firecracker publishes a boot under 125 ms per microVM (https://firecracker-microvm.github.io/). The per-agent tools around it are real but young, checked 10 December 2026: microagent (geoffbelknap, Go, Apache-2.0), boxi / tryboxi (karthikponna, Go, MIT, "disposable Linux microVMs on your own machine"), agents-sandbox (inoio, Go, GPL-3.0, "each project in an isolated microVM with host-side secret injection"), agentverk / `agv` (einarfd, Rust, Apache-2.0, per-agent VM over QEMU or Apple Virtualization), and a Kubernetes SIG project also called agent-sandbox for the cluster case. Most are one-person projects with tens of stars, and none of them belongs under a systemd unit tonight.
+
+**Default: stay on the container. Trigger to revisit: the first job where eva runs code that came from someone else**, such as a repo he has not read, an install script from an untrusted project, or a third-party skill that ships commands. At that point a microVM becomes the answer, behind the same `sandbox.exec` interface, so the swap is a config field rather than a rewrite.
+
+## 24. What happens to a wake that came due while the laptop was asleep?
+
+Three options: deliver it once, late, with the delay stated; replay every missed fire in order; or collapse a cadence wake into one run. Replay is the one that surprises people, because twenty missed "check the build" fires arrive as twenty runs and twenty messages. Collapsing is the right answer for cadence wakes and wrong for a one-off reminder, which is why the kind of wake decides.
+
+**Default: deliver once, late, with the delay stated, and collapse cadence wakes into a single run. Pending wakes capped at 20, oldest dropped with a note.**

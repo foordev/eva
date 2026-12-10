@@ -69,7 +69,7 @@ What is worth borrowing:
 - A sweep for containers nobody is using, but keyed on eva's own label and measured in hours, not minutes.
 - Their security section is the model for ours: the limits stated on the same page as the feature.
 
-Verdict: borrow the ideas, do not wrap it, do not reimplement it. If he wants to use `container` himself for his own coding sessions that is a good idea and it costs eva nothing. If he ends up living in it, the later move is an action that opens *his* workspace, not a replacement for `sandbox.exec`.
+Verdict: borrow the ideas, do not wrap it, do not reimplement it. The rung above this one (a microVM with its own kernel) is [open question 23](04-open-questions.md), kept as a decision with a trigger rather than a milestone. If he wants to use `container` himself for his own coding sessions that is a good idea and it costs eva nothing. If he ends up living in it, the later move is an action that opens *his* workspace, not a replacement for `sandbox.exec`.
 
 ## M2 - Runner, relay, pairing, Telegram
 
@@ -98,14 +98,19 @@ Done when:
 - No dynamic registration is attempted against Google: the client id and secret come from config, and a missing one fails with a message that names the fix.
 - A Google tool that needs elicitation still works on People, which has no `/mcp/v1self` fallback, and is refused with a reason when the client cannot do elicitation.
 
-## M3 - Memory
+## M3 - Memory and wakes
 
-Scope: rolling summaries, the `facts` table, FTS5 retrieval, the prompt assembler that combines recent turns, summary and facts.
+Scope: rolling summaries, the `facts` table, FTS5 retrieval, the prompt assembler that combines recent turns, summary and facts. Plus the clock: the `wakes` table, a `wake.create` and `wake.cancel` tool, the runner-side scheduler, and the three kinds of wake (at a time, on an event, on a condition checked on a cadence). Design in [01-architecture](01-architecture.md#wakes-the-agents-own-clock).
+
+These two ship together because they are the same thing: state that outlives the conversation. Without them eva is a chat window with hands.
 
 Done when:
 - It remembers a preference I stated days ago without me repeating it.
 - A 200-turn conversation still answers in roughly the same time and token count as a 20-turn one.
 - "Forget that" removes the fact from `facts` and from what gets retrieved.
+- "Remind me in twenty minutes" fires on time with the runner restarted in between, and the fired run is a row in the audit log.
+- A wake that came due while the laptop was asleep is delivered once, late, with the delay stated, not silently dropped and not fired twice.
+- Pending wakes are visible in `eva status` and cancellable from the phone.
 
 ## M4 - Voice and the local UI
 
