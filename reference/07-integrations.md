@@ -24,7 +24,7 @@ What that saves: seven OAuth implementations, seven pagination schemes, seven se
 | Provider | Server | Official | Transport | Auth | Verdict |
 | --- | --- | --- | --- | --- | --- |
 | Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat, People) | `https://gmailmcp.googleapis.com/mcp/v1`, `calendarmcp`, `drivemcp`, `docsmcp`, `sheetsmcp`, `slidesmcp`, `tasksmcp`, `chatmcp`, `people.googleapis.com/mcp/v1` | Yes, Google-hosted, generally available (only Classroom and Universal Search are Developer Preview) | Streamable HTTP, stateless | OAuth 2.0 with a static "AI-powered agent" client from a Google Cloud project; no dynamic registration | Most useful, and now the hardest of the three to wire. Personal use needs no app verification |
-| Notion | `https://mcp.notion.com/mcp` | Yes, Notion-hosted | Streamable HTTP (`/sse` deprecated) | OAuth 2.0 Authorization Code + PKCE, dynamic client registration | Easiest to wire |
+| Notion | `https://mcp.notion.com/mcp` | Yes, Notion-hosted, labelled Beta | Streamable HTTP (`/sse` deprecated) | OAuth 2.0 Authorization Code + PKCE (S256), dynamic client registration, scope `default` | Easiest to wire, and the only one that needs no pre-registered app |
 | Slack | `https://mcp.slack.com` | Yes, Slack-hosted | Streamable HTTP only, no SSE | Confidential OAuth with a registered Slack app's client id and secret, admin approval, no dynamic registration | Heaviest, and he does not use Slack |
 
 ### Google Workspace
@@ -43,9 +43,66 @@ Approval is not only ours: the `/mcp/v1` endpoints do their own approval through
 
 What this means for what eva can get without verification: the full toolset, for my own account only. Verification becomes relevant when other people use the same OAuth client, which is not what this is.
 
-### Notion
+### Google setup: what `gcloud` can do, and what needs the browser
+
+The setup splits in two, and the split is not obvious from the guide.
+
+**`gcloud` does the project and the API enablement.** These are the documented commands, from the Workspace MCP setup guide:
+
+```
+gcloud projects create eva-mcp --name="eva mcp"
+gcloud config set project eva-mcp
+
+# the nine MCP services. People serves MCP on people.googleapis.com, not on a *mcp host
+gcloud services enable \
+  gmailmcp.googleapis.com drivemcp.googleapis.com docsmcp.googleapis.com \
+  sheetsmcp.googleapis.com slidesmcp.googleapis.com calendarmcp.googleapis.com \
+  chatmcp.googleapis.com tasksmcp.googleapis.com people.googleapis.com \
+  --project=eva-mcp
+
+# the product APIs behind them. Tasks needs no separate API
+gcloud services enable \
+  gmail.googleapis.com drive.googleapis.com docs.googleapis.com \
+  sheets.googleapis.com slides.googleapis.com calendar-json.googleapis.com \
+  chat.googleapis.com people.googleapis.com \
+  --project=eva-mcp
+```
+
+`gcloud services list --enabled --project=eva-mcp` confirms both sets. Classroom and Universal Search are Developer Preview and are left out of those commands on purpose.
+
+**The browser does the OAuth part, and there is no CLI path left.** The consent screen and the client are Google Auth Platform work: `Branding`, then `Audience`, then `Data Access` for the scopes, then `Clients > Create Client` with **Use this client for an AI-powered agent** ticked, then copy the client id and secret. The only command that ever came near this is `gcloud alpha iap oauth-clients create`, and it is not a route:
+
+- Google's own reference marks it deprecated and says the IAP OAuth Admin APIs stop working after 19 March 2026, so by the time eva is built it is gone.
+- Even while it worked, the clients it created were "locked for IAP usage only", with no way to set or update a redirect URI, and the API could not touch a client created in the console.
+
+`gcloud alpha iap oauth-brands create` still exists, but it creates an internal-only brand through that same shutting-down API and cannot set scopes, so it does not replace the consent screen either.
+
+**So for one person the honest answer is: use Quick setup for personal use in the console and skip `gcloud` entirely.** It creates the project, enables the APIs and MCP services and creates the client on one page. `gcloud` earns its place only when the project already exists, when only some services should be on, or when the setup has to be scripted.
+
+The console path, in order:
+
+1. Open Personal mode onboarding (Quick setup for personal use) in the Google Cloud console, signed in as the account eva will use.
+2. Name the client. Leave Application type as **Web application**, which is what the button pre-selects and what Google's own clients expect.
+3. Add the redirect URI. For eva that is the loopback the runner serves, `http://127.0.0.1:<port>/callback`; the page also offers desktop, Android and iOS types if that reads cleaner.
+4. Confirm **Use this client for an AI-powered agent** is ticked. A client without it is rejected at the first tool call.
+5. Create, then copy the Client ID and Client Secret. The secret is shown once.
+6. If Chat is in scope: Google Chat API > Manage > Configuration, and turn interactive features off.
+7. If the project was made by hand instead: run the two `gcloud services enable` commands above, then Branding, Audience, Data Access, and Clients > Create Client in the console.
+
+### Notion, checked against the live endpoints
 
 Hosted at `https://mcp.notion.com/mcp`, Streamable HTTP, and the deprecated `/sse` endpoint is explicitly on the way out, so `sse` is never a fallback here. Auth is OAuth 2.0 with PKCE and **dynamic client registration** through the advertised `registration_endpoint`: the client registers itself once per issuer and stores the result, so there is no app to create by hand and nothing to wait for. The token is bound to Notion MCP as the resource. A connected client gets the permissions the user has in the workspace, which is generous by design and the reason the tier table exists.
+
+Everything below was fetched live on 10 December 2026 rather than recalled:
+
+- **Discovery answers at the origin only.** `https://mcp.notion.com/.well-known/oauth-authorization-server` returns the issuer `https://mcp.notion.com`, `authorization_endpoint /authorize`, `token_endpoint /token`, `revocation_endpoint /token`, `introspection_endpoint /introspect`, and `registration_endpoint https://mcp.notion.com/register`. The path-scoped variant `/.well-known/oauth-authorization-server/mcp` is 404.
+- **Protected resource metadata** is at `/.well-known/oauth-protected-resource` and at `/.well-known/oauth-protected-resource/mcp`, the path the 401 challenge names. It reports `resource: https://mcp.notion.com/mcp`, one authorization server, `scopes_supported: ["default"]`, and `resource_name: "Notion MCP (Beta)"`. Notion's server is labelled beta, so its endpoints can move.
+- **Self-registration holds, with no pre-registered app.** A POST to `/register` with a client name, a loopback redirect and `token_endpoint_auth_method: "none"` came back 201 with a fresh `client_id`, no secret, and nothing created by hand beforehand. Register once per issuer and store the result. Notion also advertises `client_id_metadata_document_supported: true`, so a public Client ID Metadata Document URL is an alternative to registering at all; eva uses the registration endpoint and skips CIMD until it is standard.
+- **PKCE is S256 only.** `code_challenge_methods_supported: ["S256"]`. There is no `plain` fallback to accidentally use.
+- **The scopes are one word.** The authorization server advertises `default` and `ema_issuer:manage`; the protected resource advertises `default`. There is no per-product scope to choose, so what a token reaches is whatever the authorising Notion account can reach. The tier table and read-only mode are the only limits, which is the opposite of the Google setup where scopes do the narrowing.
+- **Refresh works for a public client.** `grant_types_supported` includes `refresh_token`, and `token_endpoint_auth_methods_supported` includes `none`, so a public client refreshes with its client id and no secret. The `resource` parameter goes in both the authorization request and the token exchange (RFC 8707).
+- **"Connected but not authorised" exists here too, in a narrower shape.** An unauthenticated POST to `/mcp` returns 401 with `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="https://mcp.notion.com/.well-known/oauth-protected-resource/mcp", scope="default"`. Unlike Google, Notion refuses the whole endpoint, so a client cannot list tools before sign-in and then display a false "connected". The trap is one step earlier: a successful registration looks like a finished connection if the client equates the two. eva keeps three states, `registered`, `authenticated`, `expired`, and only the second one counts as connected.
+- `/authorize` without a `client_id` returns 400 `client_id is required`, which proves the endpoint is live without starting a flow.
 
 ### Slack
 
