@@ -7,6 +7,9 @@
  *  - a prompt containing "list files" or "ls" calls fs.list once;
  *  - a prompt containing "write file" calls fs.write once;
  *  - a prompt starting with "run " calls shell.exec with that command;
+ *  - a prompt starting with "spawn job:" calls agent.spawn with the rest as the job;
+ *  - a prompt starting with "echo " answers with the rest, verbatim, which is
+ *    how a large child result gets tested without a provider;
  *  - anything else is answered with text that echoes the question.
  * After a tool result is in the prompt it answers with text, so the loop ends.
  */
@@ -65,17 +68,21 @@ export function createStubModel(modelId = "echo", script: StubScript[] = []) {
       const hasToolResult = options.prompt.some((message) => message.role === "tool");
       const chunks: StreamChunk[] = [{ type: "stream-start", warnings: [] }];
 
+      // The spawn rule comes first: "spawn job: list files" must spawn an agent
+      // whose job is "list files", not list the files itself.
       const wanted =
         step.tool ??
         (hasToolResult
           ? undefined
-          : promptText.toLowerCase().includes("list files") || promptText.trim() === "ls"
-            ? { name: "fs.list", input: { path: "." } }
-            : promptText.toLowerCase().includes("write file")
-              ? { name: "fs.write", input: { path: "notes/stub.md", content: "# written by the stub\n" } }
-              : /^run /i.test(promptText.trim())
-                ? { name: "shell.exec", input: { argv: promptText.trim().slice(4).split(/\s+/) } }
-                : undefined);
+          : /^spawn job:/i.test(promptText.trim())
+            ? { name: "agent.spawn", input: { job: promptText.trim().slice("spawn job:".length).trim() } }
+            : promptText.toLowerCase().includes("list files") || promptText.trim() === "ls"
+              ? { name: "fs.list", input: { path: "." } }
+              : promptText.toLowerCase().includes("write file")
+                ? { name: "fs.write", input: { path: "notes/stub.md", content: "# written by the stub\n" } }
+                : /^run /i.test(promptText.trim())
+                  ? { name: "shell.exec", input: { argv: promptText.trim().slice(4).split(/\s+/) } }
+                  : undefined);
 
       if (wanted) {
         chunks.push({
@@ -90,8 +97,12 @@ export function createStubModel(modelId = "echo", script: StubScript[] = []) {
           usage: usage(12, 8),
         });
       } else {
+        const echo = /^echo\s+/i.test(promptText.trim())
+          ? promptText.trim().replace(/^echo\s+/i, "")
+          : undefined;
         const text =
           step.text ??
+          echo ??
           (hasToolResult
             ? "Done. The tool result is above."
             : `stub model (${modelId}) heard: ${promptText.slice(0, 200)}`);

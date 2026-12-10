@@ -2,7 +2,7 @@
 
 A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **backbone built**. M0 (skeleton, config, model layer) and M1 (tool loop, approval tiers, CLI) are in the repo with passing acceptance tests. Everything past M1 is still plan, in [PLAN.md](PLAN.md).
+Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI) and M1.6 (sub-agents, with caps that refuse) are in the repo with passing acceptance tests. Everything past M1.6 is still plan, in [PLAN.md](PLAN.md).
 
 ## Start here
 
@@ -17,18 +17,19 @@ and not used.
 
 ```
 bun install
-bun test                 # 70 tests: policy, PTY, database, loop, providers, secrets, dashboard, CLI. No keys, no network.
+bun test                 # 87 tests: policy, PTY, database, loop, providers, secrets, sub-agents, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
 bun run chat                              # a small REPL
 bun run apps/runner/src/index.ts tools    # the registry with its tiers
 bun run apps/runner/src/index.ts status   # config, workspace, runtime
-bun run apps/runner/src/index.ts runs     # the audit trail, out of SQLite
+bun run apps/runner/src/index.ts runs     # the audit trail, with children indented under their parent
 bun run apps/runner/src/index.ts ui       # the local dashboard for pasting keys, 127.0.0.1
 bun run apps/runner/src/index.ts secret list
 bun run apps/runner/src/index.ts secrets  # who set which secret, and from where
 
+bun run chat "spawn job: list files"      # a sub-agent does one job and returns a summary
 bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner   # one binary
 ```
 
@@ -112,6 +113,7 @@ packages/protocol/ zod shapes shared across every boundary
 | [reference/05-presence.md](reference/05-presence.md) | The Kalmax reel as the reference, what it shows, and the presence layer we build to beat it |
 | [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |
 | [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
+| [reference/08-memory-and-self-improvement.md](reference/08-memory-and-self-improvement.md) | Writing as it goes instead of at shutdown, what it learns as a growing file, and the leash on changing its own code |
 | [VERIFICATION.md](VERIFICATION.md) | The verification record: one row per load-bearing claim, its verdict and its primary source, and the log of every doc edit a verdict forced |
 
 ## The stack, in one line

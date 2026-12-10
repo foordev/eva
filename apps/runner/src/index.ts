@@ -18,8 +18,15 @@
 import { mkdirSync } from "node:fs";
 import { createInterface, type Interface } from "node:readline/promises";
 import { ConfigError, describeProviders, egressHosts, expandHome, loadConfig, type EvaConfig } from "@eva/config";
-import { ask, type ApprovalRequest, type Approver } from "@eva/core";
-import { openDatabase, recordSecretChange, runsSummary, secretsLog, type EvaDatabase } from "@eva/memory";
+import { ask, createSpawnHandler, type ApprovalRequest, type Approver } from "@eva/core";
+import {
+  openDatabase,
+  recordSecretChange,
+  recoverInterruptedRuns,
+  runsSummary,
+  secretsLog,
+  type EvaDatabase,
+} from "@eva/memory";
 import { openSecretStore, SecretError } from "@eva/secrets";
 import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
 import { startUi } from "./ui";
@@ -60,7 +67,7 @@ function help(): void {
 
   eva chat [prompt] [--stub] [--ask-medium] [--config path]
   eva tools
-  eva runs [--json]
+  eva runs [--json]         the last runs, with children indented under their parent
   eva status
   eva secret set NAME      read a value from stdin and store it (never as an argument)
   eva secret list          names only, never a value
@@ -125,6 +132,8 @@ function terminalApprover(lines: LineQueue): Approver {
     console.log(`  approval needed: ${request.tool}  [${request.tier}]`);
     console.log(`  why: ${request.reason}`);
     console.log(`  rule: ${request.rule}`);
+    if (request.childRunId) console.log(`  child: ${request.childRunId}`);
+    if (request.job) console.log(`  job: ${request.job}`);
     console.log(`  input: ${JSON.stringify(request.input ?? {}, null, 2)}`);
     const answer = await lines.next("  allow this? [y/N] ");
     if (answer === null) {
@@ -145,6 +154,8 @@ function sampleInput(tool: string): Record<string, unknown> {
       return { path: "notes/todo.md", content: "x" };
     case "shell.exec":
       return { argv: ["git", "status", "--short"] };
+    case "agent.spawn":
+      return { job: "summarise every markdown file in docs/" };
     default:
       return {};
   }
@@ -169,6 +180,12 @@ async function main(): Promise<number> {
   const workspaceRoot = expandHome(config.workspaceRoot);
   mkdirSync(workspaceRoot, { recursive: true });
   const db: EvaDatabase = openDatabase(expandHome(config.database));
+  // Nothing critical lives only in memory, so a hard stop is repaired here
+  // rather than by a shutdown hook that a dead battery never runs.
+  const interrupted = recoverInterruptedRuns(db);
+  if (interrupted > 0 && (command === "status" || command === "chat")) {
+    console.log(`note: ${interrupted} run(s) were interrupted when the process stopped, and are now closed as errors`);
+  }
   const policy = buildPolicy(config, flags);
 
   if (command === "secret") {
@@ -262,18 +279,38 @@ async function main(): Promise<number> {
   }
 
   if (command === "runs") {
-    const rows = runsSummary(db, 10);
+    const rows = runsSummary(db, 40);
     if (flags.json) {
       console.log(JSON.stringify(rows, null, 2));
       return 0;
     }
     if (rows.length === 0) console.log("no runs yet");
-    for (const row of rows) {
+    const line = (row: (typeof rows)[number], depth: number) => {
       const who = `${(row.role ?? "-").padEnd(7)} ${row.model ?? "-"}`;
-      const child = row.parent_run_id ? `  child of ${row.parent_run_id}` : "";
-      const stopped = row.stopped_by ? `  stopped: ${row.stopped_by}` : "";
-      console.log(`${row.started_at}  ${row.status.padEnd(8)} ${String(row.steps).padStart(2)} steps  ${who}  ${row.id}${child}${stopped}`);
+      const cost = `$${(row.cost_usd ?? 0).toFixed(4)}`;
+      const stopped = row.stopped_by && row.stopped_by !== "model" ? `  stopped: ${row.stopped_by}` : "";
+      const indent = depth === 0 ? "" : `${"    ".repeat(depth)}└ `;
+      console.log(
+        `${indent}${row.started_at}  ${row.status.padEnd(8)} ${String(row.steps).padStart(2)} steps  ${who}  ${cost}  ${row.id}${stopped}`,
+      );
+    };
+    const byParent = new Map<string, typeof rows>();
+    for (const row of rows) {
+      if (!row.parent_run_id) continue;
+      const list = byParent.get(row.parent_run_id) ?? [];
+      list.push(row);
+      byParent.set(row.parent_run_id, list);
     }
+    const shown = new Set<string>();
+    const walk = (row: (typeof rows)[number], depth: number) => {
+      if (shown.has(row.id)) return;
+      shown.add(row.id);
+      line(row, depth);
+      for (const child of byParent.get(row.id) ?? []) walk(child, depth + 1);
+    };
+    for (const row of rows) if (!row.parent_run_id) walk(row, 0);
+    // A child whose parent fell outside the window still gets printed.
+    for (const row of rows) if (!shown.has(row.id)) line(row, 1);
     return 0;
   }
 
@@ -305,17 +342,32 @@ async function main(): Promise<number> {
 
   if (flags.stub) {
     config.roles.chat = { model: "stub/echo", fallback: [] };
+    config.roles.worker = { model: "stub/echo", fallback: [] };
   }
 
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) });
   const lines = new LineQueue(rl);
   const approve = terminalApprover(lines);
+
+  // The sub-agent layer. The handler carries the caps, the audit trail and the
+  // parent's approver; a child never gets an approver of its own.
+  const spawn = createSpawnHandler({
+    config,
+    db,
+    approve,
+    policy,
+    secrets: store,
+    onEvent: (event) => {
+      if (event.type === "spawn") console.log(`  [child ${event.runId} started at depth ${event.depth}]`);
+    },
+  });
+
   const prompt = rest.join(" ").trim();
 
   try {
     if (prompt) {
       const result = await ask(
-        { config, db, approve, policy, secrets: store, onText: (delta) => process.stdout.write(delta) },
+        { config, db, approve, policy, secrets: store, spawn, onText: (delta) => process.stdout.write(delta) },
         prompt,
       );
       process.stdout.write("\n");
@@ -338,7 +390,7 @@ async function main(): Promise<number> {
       if (line === "exit" || line === "quit") break;
       process.stdout.write("eva> ");
       const result = await ask(
-        { config, db, approve, policy, conversationId, secrets: store, onText: (delta) => process.stdout.write(delta) },
+        { config, db, approve, policy, conversationId, secrets: store, spawn, onText: (delta) => process.stdout.write(delta) },
         line,
       );
       conversationId = result.conversationId;

@@ -122,4 +122,32 @@ describe("the order of precedence", () => {
     expect(denied.decision).toBe("deny");
     expect(denied.tier).toBe("denied");
   });
+
+  test("a write to the files that decide what eva may do is refused, not asked", () => {
+    for (const path of [
+      "packages/tools/src/policy.ts",
+      "/home/tester/eva/packages/tools/src/policy.ts",
+      "eva.config.ts",
+      "/home/tester/eva-workspace/.eva/secrets.enc",
+    ]) {
+      const verdict = evaluate("fs.write", { path, content: "x" }, keyboard);
+      expect(verdict.decision).toBe("deny");
+      expect(["fs.write.protected", "path.denied"]).toContain(verdict.rule);
+    }
+  });
+
+  test("a shell command that names one of those files is refused too", () => {
+    const verdict = evaluate(
+      "shell.exec",
+      { argv: ["git", "checkout", "packages/tools/src/policy.ts"] },
+      keyboard,
+    );
+    expect(verdict.decision).toBe("deny");
+    expect(verdict.rule).toBe("shell.protected");
+  });
+
+  test("an ordinary write next to those files still works", () => {
+    const verdict = evaluate("fs.write", { path: "packages/tools/src/notes.ts", content: "x" }, keyboard);
+    expect(verdict.decision).toBe("auto");
+  });
 });

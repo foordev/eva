@@ -30,6 +30,27 @@ export const DENIED_PATHS = [
   "~/.local/share/keyrings",
 ];
 
+/**
+ * The files that decide what eva may do, and how it is reached. A change to any
+ * of them is a change to the rules, so no tool writes one and no approval lifts
+ * the refusal: the component that proposes changes must not be the component
+ * that decides which changes are allowed.
+ */
+export const PROTECTED_FILES = [
+  "packages/tools/src/policy.ts",
+  "packages/config/src/index.ts",
+  "packages/secrets/src/index.ts",
+  "packages/core/src/subagents.ts",
+  "eva.config.ts",
+] as const;
+
+const looksProtected = (value: string): boolean => {
+  const normalised = value.replace(/\\/g, "/");
+  if (PROTECTED_FILES.some((name) => normalised === name || normalised.endsWith(`/${name}`))) return true;
+  // The store's own directory, including the encrypted fallback's key file.
+  return normalised.includes("/.eva/secrets") || normalised.includes("/.vault/");
+};
+
 const deny = (rule: string, reason: string): PolicyVerdict => ({
   tier: "denied",
   decision: "deny",
@@ -155,6 +176,12 @@ export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): 
       if (path.denied) {
         return deny(path.deniedBy ?? "path.denied", `${input.path} is on the never-touch list.`);
       }
+      if (looksProtected(path.absolute)) {
+        return deny(
+          "fs.write.protected",
+          `${path.absolute} is one of the files that decide what eva may do, so no tool writes it and no approval lifts this.`,
+        );
+      }
       if (path.absolute.endsWith(`${sep}.env`) || path.absolute.includes(`${sep}.env${sep}`)) {
         return deny("fs.write.dotenv", "Writing a .env file is refused: secrets do not belong in the workspace.");
       }
@@ -166,11 +193,32 @@ export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): 
     case "shell.exec": {
       const hard = inspectShell(input);
       if (hard) return hard;
+      // A command that names one of the protected files is refused for the same
+      // reason a write is. This catches the direct form, not a script that builds
+      // the path from pieces, and the docs say so.
+      const named = (input.argv as string[]).find((part) => looksProtected(part));
+      if (named !== undefined) {
+        return deny(
+          "shell.protected",
+          `That command names ${named}, which decides what eva may do, so it is refused whatever is approved.`,
+        );
+      }
       const command = baseName(String((input.argv as string[])[0]));
       return ctx.shellAllowlist.includes(command)
         ? decide("medium", ctx, "shell.allowlisted", `Runs ${command}, which is on the allowlist.`)
         : decide("high", ctx, "shell.unknown", `Runs ${command}, which is not on the allowlist.`);
     }
+
+    case "agent.spawn":
+      // Medium, because it spends tokens rather than because it touches a file.
+      // The caps that decide whether it may run at all live in the runner, and
+      // a refusal there is a row, the same as a refusal here.
+      return decide(
+        "medium",
+        ctx,
+        "agent.spawn",
+        `Runs a sub-agent on "${String(input.job ?? "").slice(0, 80)}", which spends tokens.`,
+      );
 
     default:
       return deny("tool.unknown", `No tool named ${tool} is in the registry, so nothing may run it.`);
@@ -178,5 +226,5 @@ export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): 
 }
 
 /** Every tool the registry knows, for `eva tools` and for the tests. */
-export const KNOWN_TOOLS = ["fs.list", "fs.read", "fs.write", "system.info", "shell.exec"] as const;
+export const KNOWN_TOOLS = ["fs.list", "fs.read", "fs.write", "system.info", "shell.exec", "agent.spawn"] as const;
 export type KnownTool = (typeof KNOWN_TOOLS)[number];

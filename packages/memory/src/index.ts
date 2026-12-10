@@ -99,6 +99,14 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "runs", column: "parent_run_id", ddl: "parent_run_id TEXT" },
   // Set when a cap stopped the run rather than the model finishing.
   { table: "runs", column: "stopped_by", ddl: "stopped_by TEXT" },
+  // The top-level run this one belongs to. A child's children carry the same
+  // id, so "children per job" is one column rather than a walk up the tree.
+  { table: "runs", column: "job_id", ddl: "job_id TEXT" },
+  // A hash of the job text and role, so the same job cannot be re-asked twice
+  // inside one lineage.
+  { table: "runs", column: "job_hash", ddl: "job_hash TEXT" },
+  // What the run cost, from the prices in config. Sums to a day and a job.
+  { table: "runs", column: "cost_usd", ddl: "cost_usd REAL" },
 ];
 
 export function migrate(db: EvaDatabase): void {
@@ -124,15 +132,29 @@ export function createConversation(db: EvaDatabase, channel: string, title?: str
   return conversationId;
 }
 
+/** Mint a run id before the run starts, so a caller can name it in advance. */
+export function newRunId(): string {
+  return id("run");
+}
+
 export function startRun(
   db: EvaDatabase,
   conversationId: string,
-  options: { role?: string; parentRunId?: string } = {},
+  options: { role?: string; parentRunId?: string; jobId?: string; jobHash?: string; runId?: string } = {},
 ): string {
-  const runId = id("run");
+  const runId = options.runId ?? id("run");
   db.query(
-    "INSERT INTO runs (id, conversation_id, started_at, status, role, parent_run_id) VALUES (?, ?, ?, 'running', ?, ?)",
-  ).run(runId, conversationId, now(), options.role ?? null, options.parentRunId ?? null);
+    `INSERT INTO runs (id, conversation_id, started_at, status, role, parent_run_id, job_id, job_hash)
+     VALUES (?, ?, ?, 'running', ?, ?, ?, ?)`,
+  ).run(
+    runId,
+    conversationId,
+    now(),
+    options.role ?? null,
+    options.parentRunId ?? null,
+    options.jobId ?? runId,
+    options.jobHash ?? null,
+  );
   return runId;
 }
 
@@ -148,12 +170,13 @@ export function finishRun(
     tokensOut?: number;
     error?: string;
     stoppedBy?: string;
+    costUsd?: number;
   },
 ): void {
   db.query(
     `UPDATE runs SET ended_at = ?, status = ?, model = COALESCE(?, model), role = COALESCE(?, role),
        steps = COALESCE(?, steps), tokens_in = COALESCE(?, tokens_in), tokens_out = COALESCE(?, tokens_out),
-       error = ?, stopped_by = COALESCE(?, stopped_by)
+       error = ?, stopped_by = COALESCE(?, stopped_by), cost_usd = COALESCE(?, cost_usd)
      WHERE id = ?`,
   ).run(
     now(),
@@ -165,6 +188,7 @@ export function finishRun(
     patch.tokensOut ?? null,
     patch.error ?? null,
     patch.stoppedBy ?? null,
+    patch.costUsd ?? null,
     runId,
   );
 }
@@ -320,7 +344,8 @@ export function secretsLog(db: EvaDatabase, limit = 20) {
 export function runsSummary(db: EvaDatabase, limit = 10) {
   return db
     .query(
-      `SELECT id, status, role, model, steps, parent_run_id, stopped_by, started_at, ended_at
+      `SELECT id, status, role, model, steps, parent_run_id, job_id, stopped_by, cost_usd,
+              tokens_in, tokens_out, started_at, ended_at
        FROM runs ORDER BY started_at DESC LIMIT ?`,
     )
     .all(limit) as Array<{
@@ -330,8 +355,93 @@ export function runsSummary(db: EvaDatabase, limit = 10) {
     model: string | null;
     steps: number;
     parent_run_id: string | null;
+    job_id: string | null;
     stopped_by: string | null;
+    cost_usd: number | null;
+    tokens_in: number;
+    tokens_out: number;
     started_at: string;
     ended_at: string | null;
+  }>;
+}
+
+/**
+ * The cap counters. Each one is a query rather than a number held in memory, so
+ * a restart does not reset a budget and "why was this refused" has an answer
+ * that outlives the process.
+ */
+export function countRunningChildren(db: EvaDatabase): number {
+  const row = db
+    .query("SELECT count(*) AS n FROM runs WHERE parent_run_id IS NOT NULL AND status = 'running'")
+    .get() as { n: number };
+  return row.n;
+}
+
+export function countChildrenForJob(db: EvaDatabase, jobId: string): number {
+  const row = db
+    .query("SELECT count(*) AS n FROM runs WHERE job_id = ? AND parent_run_id IS NOT NULL")
+    .get(jobId) as { n: number };
+  return row.n;
+}
+
+export function spendForJob(db: EvaDatabase, jobId: string): number {
+  const row = db.query("SELECT COALESCE(sum(cost_usd), 0) AS usd FROM runs WHERE job_id = ?").get(jobId) as {
+    usd: number;
+  };
+  return row.usd;
+}
+
+/** Spend since an ISO timestamp, for the day ceiling. */
+export function spendSince(db: EvaDatabase, sinceIso: string): number {
+  const row = db
+    .query("SELECT COALESCE(sum(cost_usd), 0) AS usd FROM runs WHERE started_at >= ?")
+    .get(sinceIso) as { usd: number };
+  return row.usd;
+}
+
+/** Has this job text, on this role, already been spawned inside this job? */
+export function hasLineageJob(db: EvaDatabase, jobId: string, jobHash: string): boolean {
+  const row = db
+    .query("SELECT count(*) AS n FROM runs WHERE job_id = ? AND job_hash = ?")
+    .get(jobId, jobHash) as { n: number };
+  return row.n > 0;
+}
+
+/**
+ * Runs left open by a process that stopped: a crash, a lid close, a `kill -9`.
+ * Nothing critical is held in memory here, so the fix is a sweep at start-up
+ * rather than a shutdown hook that a dead battery never gets to run. A run that
+ * was in flight becomes an error row that says so, instead of staying "running"
+ * forever and making the audit trail lie.
+ */
+export function recoverInterruptedRuns(db: EvaDatabase): number {
+  const result = db
+    .query(
+      `UPDATE runs SET status = 'error', stopped_by = 'interrupted', ended_at = ?,
+         error = COALESCE(error, 'interrupted: the process stopped while this run was open')
+       WHERE status = 'running'`,
+    )
+    .run(now());
+  return result.changes;
+}
+
+/** A run and its children, for `eva runs` and for the tests. */
+export function runWithChildren(db: EvaDatabase, runId: string) {
+  return db
+    .query(
+      `SELECT id, parent_run_id, job_id, role, model, status, stopped_by, steps, cost_usd, started_at
+       FROM runs WHERE id = ? OR parent_run_id = ? ORDER BY started_at`,
+    )
+    .all(runId, runId) as Array<{
+    id: string;
+    parent_run_id: string | null;
+    job_id: string | null;
+    role: string | null;
+    model: string | null;
+    status: string;
+    stopped_by: string | null;
+    steps: number;
+    cost_usd: number | null;
+    started_at: string;
   }>;
 }

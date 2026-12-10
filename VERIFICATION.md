@@ -60,6 +60,25 @@ Not the independent pass. These rows were checked by the author of the plan, dir
 | S11 | Notion's MCP server is labelled beta | reference/07 | https://mcp.notion.com/.well-known/oauth-protected-resource | confirmed | `resource_name: "Notion MCP (Beta)"`, so endpoints can move and the registry has to treat it as a moving target |
 | S12 | `/authorize` answers without a client, which proves the endpoint is live | reference/07 | live GET to https://mcp.notion.com/authorize | confirmed | 400 `{"error":"invalid_request","error_description":"client_id is required"}` |
 
+## What the build proved, 10 December 2026
+
+Not vendor claims this time: rows that the code has to answer for, and the test that answers each one. `bun test` is 87 tests across 10 files, and `bun run typecheck` is clean on Bun 1.4.5.
+
+| # | Claim | Where the proof is | Verdict |
+| --- | --- | --- | --- |
+| B1 | `agent.spawn` produces a child run with its own conversation, `role: worker`, `parent_run_id` and `job_id` set to the top-level run | `packages/core/test/subagents.test.ts`, first test | proven |
+| B2 | The child's prompt is the job and nothing from the parent's conversation | same file, second test | proven |
+| B3 | A card raised inside a child names the child run and the job, and a denial stops that call and leaves the file untouched | same file, third test | proven |
+| B4 | At `maxDepth` the spawn tool is absent from the child's set and a forced call is refused | same file, fourth test | proven |
+| B5 | Three children running means a fourth spawn is refused with the cap named; children per job are capped | same file, fifth and sixth tests | proven |
+| B6 | A child past its spend ceiling stops at a step boundary, keeps its partial result, and the run row says `stopped_by: budget` | same file, seventh test | proven |
+| B7 | A 40 KB child result becomes a file and the parent's tool output stays under 1.5 KB | same file, eighth and twelfth tests | proven |
+| B8 | A role a child may not run on, an unknown tool name and a repeated job in one lineage are each refused | same file, ninth, tenth and thirteenth tests | proven |
+| B9 | `eva runs` shows a parent and its child with role and model | same file, eleventh test, plus `runWithChildren` | proven |
+| B10 | A run left open by a dead process is closed at the next start, and the sweep is idempotent | `packages/memory/test/db.test.ts` | proven |
+| B11 | A write to the tier table, the config, the secrets store or the sub-agent caps is refused with no approval path, and a shell command naming one is refused too | `packages/tools/test/policy.test.ts` | proven |
+| B12 | A real model chooses `agent.spawn` on its own, and the ceilings hold against real prices | nothing | not proven: no key on this machine, and the stub decides every tool call |
+
 ## Decisions taken without a verification pass
 
 Decisions are not claims, so they get no verdict. They are listed here so a decision cannot later be mistaken for something the pass confirmed.

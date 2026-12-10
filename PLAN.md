@@ -2,7 +2,7 @@
 
 Seven decisions. Each one is what we decided, why in one line, and what is still open. The reasoning, the measurements and the tradeoffs live in `reference/`, and this file is the front door to them.
 
-Status: the backbone is built, and so is the keyring path: `eva secret` and the loopback dashboard (`eva ui`) can take a key today. M0 (skeleton, config, model layer) and M1 (tool loop, approval tiers, CLI) are in the repo and their acceptance tests run: see [Run it](README.md#run-it) and [03-roadmap](reference/03-roadmap.md). Everything past M1 is still plan. Agreed 10 December 2026.
+Status: the backbone is built, and so are the keyring path and the sub-agent layer. `eva secret` and the loopback dashboard (`eva ui`) can take a key today. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI) and M1.6 (sub-agents, with the caps as refusals) are in the repo and their acceptance tests run: see [Run it](README.md#run-it) and [03-roadmap](reference/03-roadmap.md). Everything past M1.6 is still plan. Agreed 10 December 2026.
 
 ## 1. Reach
 
@@ -52,7 +52,9 @@ Reference: [01-architecture](reference/01-architecture.md)
 
 **Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool. And whether a container job should count as auto at the keyboard, which is what `medium` means today for `sandbox.exec`.
 
-**A sub-agent is a tool call, and eva keeps the policy.** "Run an agent to get the weather" is `agent.spawn` from eva's point of view: the child gets a fresh context, a narrowed tool set and the same tier table, and it can never approve anything. Cards surface from eva to me, never from a child, and a child cannot spawn at the default depth. Caps on children, depth and spend refuse rather than warn. Design in [01-architecture](reference/01-architecture.md#sub-agents) and [02-security](reference/02-security.md#sub-agents-eva-holds-the-policy), milestone M1.6.
+**A sub-agent is a tool call, and eva keeps the policy.** "Run an agent to get the weather" is `agent.spawn` from eva's point of view: the child gets a fresh context, a narrowed tool set and the same tier table, and it can never approve anything. Cards surface from eva to me, never from a child, and a child cannot spawn at the default depth. Caps on children, depth and spend refuse rather than warn. Built 10 December 2026: the tool, the child run, the caps, the budget stop and the result cap are in the repo with tests. Design in [01-architecture](reference/01-architecture.md#sub-agents) and [02-security](reference/02-security.md#sub-agents-eva-holds-the-policy), milestone M1.6.
+
+**Improving itself is a proposal, never a patch that lands.** eva may write a proposal and the test run that shows it works, and it may ask for it. It cannot apply one, and it cannot write the files that decide what it may do: the tier table, the config's approval block, the secrets store and the sub-agent caps are refused by the policy engine whatever anyone approves. That is structural rather than a promise, because the rules are code read at startup, approvals are decided in the runner, and a child cannot approve anything. What the boundary does not cover is in [08-memory-and-self-improvement](reference/08-memory-and-self-improvement.md).
 
 **Tools and skills are different layers.** A tool is code: a schema, an executor in the runner, and a row in the tier table, and it is the only thing in the system that can change anything. A skill is a written procedure, loaded when a task matches and injected as guidance. A skill carries no permissions because it cannot act, so capability grows without retraining a model or rewriting the system prompt, and every procedure the agent was given stays a document he can read, diff and delete. Detail in [01-architecture](reference/01-architecture.md).
 
@@ -78,7 +80,11 @@ Reference: [07-integrations](reference/07-integrations.md)
 
 **Why:** those two capabilities are the difference between an agent and a chat window with hands. Remembering across runs is what makes the second conversation better than the first, and a wake is how "remind me at seven" or "tell me when the build goes red" works without me sitting in the conversation holding it open. `sleep 3600 && ...` in a shell is not that: it dies with the process, cannot be cancelled from the phone, and leaves no trace.
 
-**Still open:** when embeddings earn their keep, whether memory ever syncs to a second machine, and what happens to a wake that came due while the laptop was asleep ([open question 24](reference/04-open-questions.md)). Neither memory across runs nor wakes is built yet; both are M3.
+**Decided too: it writes as it goes, never at the end.** A shutdown hook is not a plan, because a lid close, a dead battery or a kill gives no clean moment to run one. Every message, tool call and run state is a committed row the moment it happens, the caps are queries rather than counters in memory, and a run left open by a dead process is closed by a sweep at the next start instead of sitting there claiming to be running. What that does not buy: the last writes in flight, and nothing here is a backup.
+
+**And what it learns about me is a growing file, not a side effect.** A `facts` table with full-text search, rendered after every write into `~/.eva/knowledge/` so it is something I can read, diff and delete, and retrieved into the prompt by relevance rather than injected whole. "Forget that" is a delete. Design and its limits: [08-memory-and-self-improvement](reference/08-memory-and-self-improvement.md).
+
+**Still open:** when embeddings earn their keep, whether memory ever syncs to a second machine, and what happens to a wake that came due while the laptop was asleep ([open question 24](reference/04-open-questions.md)). Memory across runs and wakes are M3; the persistence rule above is the part of it already enforced in the build.
 
 Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
 
@@ -104,6 +110,7 @@ Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](refere
 - **Screen and pointer control on Hyprland.** Designed with a full support matrix in [06-linux-runner](reference/06-linux-runner.md), scheduled at M4.5.
 - **Build order and acceptance tests.** [03-roadmap](reference/03-roadmap.md).
 - **Hardening.** Per-command sandbox, end to end encryption to the relay, budget enforcement. M5.
+- **Memory, persistence and the leash on self-improvement.** [08-memory-and-self-improvement](reference/08-memory-and-self-improvement.md).
 - **Every open decision, with my default for each.** [04-open-questions](reference/04-open-questions.md).
 - **Whether these claims actually hold.** One row per load-bearing claim, with a verdict and a primary source, and a log of every doc edit a verdict forced: [VERIFICATION.md](VERIFICATION.md).
 

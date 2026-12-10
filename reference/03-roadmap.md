@@ -76,6 +76,14 @@ Verdict: borrow the ideas, do not wrap it, do not reimplement it. The rung above
 
 ## M1.6 - Sub-agents
 
+**Status: built 10 December 2026.** `agent.spawn` is a tool at medium tier and the runner executes it as an ordinary `ask()` on the `worker` role: its own conversation (channel `subagent`), `parent_run_id`, `job_id` and `job_hash` on the run row, a narrowed tool set, and `cost_usd` recorded from the prices in config. The caps refuse rather than warn: depth, children at once, children per job, the day ceiling, the job ceiling, a role a child may not run on, a tool name that is not in the registry, and a repeat of the same job in one lineage. A child that passes its ceiling is stopped at a step boundary and comes back with `stoppedBy: "budget"` and its partial answer. A result over `maxResultChars` is written to `~/.eva/subagents/<runId>.md` and the summary carries the path. A card raised inside a child names the child run and the job, and a denial is a `denied` row the child reads and does not retry.
+
+Proven by the 13 tests in `packages/core/test/subagents.test.ts` and by hand: `bun run chat "spawn job: list files"` produces a child run, and `eva runs` prints it indented under its parent with role, model and cost.
+
+Not proven: a real model choosing `agent.spawn` on its own, because there is no key on this machine and the stub decides; the ceilings against real provider prices, since the only prices exercised are the stub's; depth above 1, which no test config sets; and concurrency against genuinely simultaneous children, where the test simulates open rows instead of racing processes.
+
+One deliberate deviation from the design below: at the last allowed depth the tool is absent from what the child is offered, and the handler refuses a call that reaches it anyway, so a forced call is a refusal row rather than a crash. Both halves are tested.
+
 Scope: `agent.spawn` as a tool, the child run (own conversation, own prompt, narrowed tool set, `parent_run_id`), the result contract with its size cap and file fallback, the role allowlist and the caps in `subagents`, refusal rows, and `eva runs` showing the chain. Design in [01-architecture](01-architecture.md#sub-agents) and [02-security](02-security.md#sub-agents-eva-holds-the-policy). The run-row columns and the role plumbing are already in from 10 December 2026; the tool and the enforcement are not.
 
 Done when:

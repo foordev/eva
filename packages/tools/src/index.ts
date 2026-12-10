@@ -14,5 +14,6 @@ export {
   runShell,
   type ShellResult,
   type ToolDefinition,
+  type SpawnInput,
   type ToolRunContext,
 } from "./definitions";

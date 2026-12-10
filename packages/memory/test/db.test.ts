@@ -9,6 +9,7 @@ import {
   recordApproval,
   recordMessage,
   recordToolCall,
+  recoverInterruptedRuns,
   runsSummary,
   startRun,
   toolCallsForRun,
@@ -117,5 +118,29 @@ describe("the audit trail names the role and the chain", () => {
     expect(row.role).toBe("worker");
     expect(row.parent_run_id).toBe("run_parent");
     second.close();
+  });
+
+  test("a run left open by a dead process is closed at the next start", () => {
+    const db = openDatabase(":memory:");
+    const conversationId = createConversation(db, "cli");
+    const open = startRun(db, conversationId, { role: "chat" });
+    const done = startRun(db, conversationId, { role: "chat" });
+    finishRun(db, done, { status: "ok", model: "stub/echo" });
+
+    expect(recoverInterruptedRuns(db)).toBe(1);
+
+    const rows = db.query("SELECT id, status, stopped_by, error FROM runs").all() as Array<{
+      id: string;
+      status: string;
+      stopped_by: string | null;
+      error: string | null;
+    }>;
+    const recovered = rows.find((row) => row.id === open);
+    expect(recovered?.status).toBe("error");
+    expect(recovered?.stopped_by).toBe("interrupted");
+    expect(recovered?.error).toContain("interrupted");
+    // The run that finished normally is untouched, and a second sweep is a no-op.
+    expect(rows.find((row) => row.id === done)?.status).toBe("ok");
+    expect(recoverInterruptedRuns(db)).toBe(0);
   });
 });

@@ -192,7 +192,7 @@ Every refusal is a row in the audit log with the cap named, so "why did it not d
 
 **Attribution.** `agent.spawn` is a `tool_calls` row on the parent run, and the child's tool calls are `tool_calls` rows on the child run. Token counts and the model that answered live on the child run; the parent's spawn row carries the child's run id in its output. `eva runs` prints the chain with role and model per row, so cost per job is a query.
 
-Built so far: the run row carries `role`, `parent_run_id` and `stopped_by`, `ask()` takes a role and a parent run id, and the `subagents` block exists in config with its caps. Not built: the `agent.spawn` tool, the child runner, cap enforcement and the result contract.
+Built 10 December 2026: the `agent.spawn` tool with its executor in the runner, the child run (`role`, `parent_run_id`, `job_id`, `job_hash`, `stopped_by`, `cost_usd`), the caps as refusals that land in the audit trail, the step-boundary budget stop, the result contract with its file fallback, and `eva runs` printing the chain. The one thing the design above says that the build does slightly differently: the depth cap is enforced twice, by leaving `agent.spawn` out of a child's tool set at the last depth and by refusing a call that reaches the handler anyway, so a forced call is a refusal row rather than a crash.
 
 ## Tools and skills are two layers
 

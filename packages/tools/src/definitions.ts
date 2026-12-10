@@ -169,7 +169,49 @@ export const shellExec: ToolDefinition = {
   run: (async (input: { argv: string[] }, ctx: ToolRunContext) => runShell(input.argv, ctx)) as ToolDefinition["run"],
 };
 
-export const TOOL_DEFINITIONS: ToolDefinition[] = [fsList, fsRead, fsWrite, systemInfo, shellExec];
+/** What a parent asks for when it hands work to a child. Never a model. */
+export type SpawnInput = {
+  job: string;
+  role?: string;
+  tools?: string[];
+  maxSteps?: number;
+};
+
+/**
+ * `agent.spawn` is a tool like any other, and its executor lives in the runner
+ * because that is where the caps, the database and the approver are. What is
+ * fixed here is the input shape and the fact that it is a tool at all, so the
+ * tier table sees it and no model can call it behind the policy engine's back.
+ */
+export const agentSpawn: ToolDefinition = {
+  name: "agent.spawn",
+  description:
+    "Hand one self-contained job to a sub-agent with its own context and a narrow tool set. " +
+    "The job text is everything the child knows: it never sees this conversation, so put what it needs in the job. " +
+    "Returns a short summary, not a transcript, which is what makes it worth using when the work is large.",
+  schema: z.object({
+    job: z
+      .string()
+      .min(1)
+      .describe("The whole job, in plain language, including anything the child needs to know to do it alone."),
+    role: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("The role to run on. Only roles the config allows are accepted, and a model never picks a model."),
+    tools: z.array(z.string()).optional().describe("Narrow the child's tool set to these tool names."),
+    maxSteps: z.number().int().positive().max(24).optional().describe("Step ceiling for the child."),
+  }),
+  run: (async () => {
+    throw new ToolError(
+      "agent.spawn is executed by the runner, which holds the caps and the audit trail. " +
+        "Reaching this line means the build did not wire a spawn handler.",
+      "refused",
+    );
+  }) as ToolDefinition["run"],
+};
+
+export const TOOL_DEFINITIONS: ToolDefinition[] = [fsList, fsRead, fsWrite, systemInfo, shellExec, agentSpawn];
 
 export function findTool(name: string): ToolDefinition | undefined {
   return TOOL_DEFINITIONS.find((definition) => definition.name === name);
