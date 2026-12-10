@@ -34,6 +34,7 @@ By the end of v1, from a Telegram message on my phone, I can:
 2. Ask about the laptop ("what is in ~/projects, which repos have uncommitted changes") and get a real answer from the filesystem.
 3. Ask for a small task ("create notes/2026-12-19.md with these bullets") and have it write the file, after I approve it on my phone.
 4. Read back what happened: every tool call, its arguments, its output, and whether I approved, denied, or it ran on the allowlist.
+5. Ask about my own accounts ("what is unread", "what is on my calendar tomorrow", "what is in that Notion page") and get real answers, with anything that sends as me waiting for an approval on the phone.
 
 That is the whole of v1. Everything else is a later milestone.
 
@@ -46,7 +47,7 @@ That is the whole of v1. Everything else is a later milestone.
 - No always-listening wake word. Push to talk at most.
 - No fine-tuning, no local model training.
 
-## The five moving parts
+## The six moving parts
 
 | Part | Runs where | Job |
 | --- | --- | --- |
@@ -55,6 +56,7 @@ That is the whole of v1. Everything else is a later milestone.
 | **relay** | small hosted service | A pipe between my phone and the laptop. Outbound-only from the laptop, so no ports, no NAT problems. Keeps no history |
 | **channels** | hosted | Telegram bot, web page. Turns my messages into relay traffic and answers back |
 | **memory** | laptop | SQLite: conversations, runs, tool calls, approvals, facts. Search plus optional embeddings |
+| **integrations** | laptop, talking to provider-hosted MCP servers | Account access: Gmail, Calendar, Drive, Docs, Sheets, Notion. Tokens in the OS keyring, calls through the same policy engine |
 
 The important split: **the model calls happen on the laptop, not on the server.** Keys never leave the machine, the relay never sees a prompt, and the hosted side stays cheap and dumb. The cost is that the laptop has to be awake. That is an acceptable v1 trade, and the relay can queue for a few minutes and tell me when the machine is asleep.
 
@@ -78,6 +80,7 @@ The important split: **the model calls happen on the laptop, not on the server.*
 - M0 to M2 is the bulk of the work. If I give it evenings, that is a few weeks, not a weekend.
 - Token spend is dominated by long tool loops. Routing, summaries and embeddings go to a cheap model; only the main loop uses the strong one. A daily-use personal agent should sit in the low single-digit dollars per month at my volume, more on heavy coding days.
 - Hosting: the relay and the Telegram webhook fit in the free or cheapest tier of any small host. The laptop does the expensive part.
+- Integrations (M2.5, [07-integrations.md](07-integrations.md)) add roughly 40% on top of M0 to M3, almost all of it auth plumbing and approval wiring rather than tool code. They push presence and voice later by about that much.
 
 ## Next step
 

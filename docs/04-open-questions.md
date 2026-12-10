@@ -84,3 +84,33 @@ On Hyprland, typing, clicks and key combos all go through the compositor's own p
 A single binary from `bun build --compile` with a hand-written systemd unit, or a proper AUR package that owns the unit and the config path (and could pull `wlrctl` and `wtype` as dependencies).
 
 **Default: binary plus unit in v1, PKGBUILD once it stops changing daily.**
+
+## 14. Which account first?
+
+Google Workspace is the one with the awkward history (OAuth verification), and it is also the one with the most day to day value. Notion is the easiest to wire.
+
+**Default: Google first, Gmail read-only, then Calendar and Drive read, then Notion. Sending is a later step behind its own approval.**
+
+## 15. Which Google account is eva?
+
+The personal-mode OAuth client is tied to one Google account, so this is a real choice rather than a detail. `foor.support@gmail.com` is the account already connected here.
+
+**Default: `foor.support@gmail.com`, and the registry records it next to the scopes so a second account later is a visible addition, not a silent one.**
+
+## 16. May eva ever send mail without me reading it first?
+
+Drafts are cheap to get wrong and cheap to fix. Sends are not: once it leaves, it is out.
+
+**Default: never. Drafts are medium tier, sending is always a card on the phone with the recipients and the body. If a "send without asking" mode ever exists, it is per-recipient and off by default.**
+
+## 17. Are third-party MCP servers allowed at all?
+
+Community Google servers and random GitHub MCP servers exist for everything. Each one would hold a token that can read the account it is pointed at, and none of them is the provider.
+
+**Default: no. Only provider-hosted, official servers. Adding one is a deliberate registry entry with its own approval tier, not a config line I can paste from a blog post.**
+
+## 18. Is Slack in scope?
+
+Slack's MCP server is official but built for approved apps: a registered app, admin sign-off, no dynamic registration. He does not use Slack today.
+
+**Default: out of scope. Revisit only if a workspace appears that he administers.**

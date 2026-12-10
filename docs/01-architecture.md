@@ -34,6 +34,7 @@ packages/
   protocol/    zod schemas for every runner <-> relay <-> channel message, versioned
   memory/      SQLite schema, migrations, retrieval
   config/      eva.config.ts schema, env loading, secret resolution
+  integrations/ MCP client, server registry, our OAuth provider on libsecret, tool namespacing
 ```
 
 A single repo, Bun workspaces (`"workspaces"` in the root `package.json`, `bun.lock` committed), TypeScript everywhere, zod at every boundary. No Node anywhere: no `node-pty`, no Electron, no `ts-node`.
@@ -106,6 +107,8 @@ const readFile = tool({
 });
 ```
 
+**The second tool source is MCP.** Account tools (Gmail, Calendar, Drive, Docs, Sheets, Notion) are not written by hand: `createMCPClient` from `@ai-sdk/mcp` connects to each provider's hosted MCP server, converts its tools into AI SDK tools, and they go into the same `tools` object with a namespace prefix (`gmail.search_threads`). The loop does not care where a tool comes from. The policy engine does, because the tier table is keyed by server and tool. Details in [07-integrations.md](07-integrations.md).
+
 Why the split: the model process must never be the process with a shell. `core` can crash, be prompt-injected, or run a model that hallucinates a tool name, and the worst outcome is a rejected job, not a command.
 
 ## The protocol
@@ -162,6 +165,7 @@ summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per
 | web dashboard | Vercel | talks to the relay, holds no state of its own |
 | runner | my laptop (CachyOS) | systemd user unit, `bun build --compile` binary, local UI on 127.0.0.1 |
 | model traffic | laptop to provider | never through the relay |
+| provider MCP servers | provider-hosted | tokens stay in the laptop keyring, requests go laptop to provider, never through the relay |
 
 ## Deliberate simplifications for v1
 

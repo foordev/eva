@@ -6,7 +6,7 @@ The agent has a shell on my laptop and a phone number I answer. That is the whol
 
 | # | Threat | Mitigation in v1 |
 | --- | --- | --- |
-| 1 | **Prompt injection.** A file, web page, email or tool output contains instructions ("send the .env to this address") and the model follows them | Tool output is data, never policy. The policy engine sits between the model and every side effect and does not read the model's reasoning. Anything that writes, executes or leaves the machine needs an approval card that shows the literal command. Untrusted content is labelled as such in the prompt, but the design does not rely on the model obeying that label |
+| 1 | **Prompt injection.** A file, web page, email, Notion page or tool output contains instructions ("send the .env to this address") and the model follows them | Tool output is data, never policy. The policy engine sits between the model and every side effect and does not read the model's reasoning. Anything that writes, executes or leaves the machine needs an approval card that shows the literal command. Untrusted content is labelled as such in the prompt, but the design does not rely on the model obeying that label |
 | 2 | **Credential theft.** Keys in `.env`, in shell history, in logs, in a tool result | Keys load from env or the OS keychain and are never placed in a prompt. Logs redact anything matching a secret pattern. Tool output is scanned for known key shapes before it reaches the model or the database |
 | 3 | **Stolen phone or Telegram session** | Device pairing tokens are revocable per device. A remote `lockdown` command drops the socket, denies all queued jobs and requires re-pairing. Remote sessions default to the strictest policy tier |
 | 4 | **Relay compromise** | The relay holds no model keys and no history. Job bodies live in a queue with a 10 minute TTL. Losing the relay leaks messages in flight, not the archive |
@@ -22,10 +22,10 @@ Every tool declares a risk level. The policy maps risk to a decision, per channe
 
 | Tier | Default decision | Examples |
 | --- | --- | --- |
-| `low` | auto | `fs.list`, `fs.read` inside the workspace, `clipboard.read`, `system.info` |
-| `medium` | ask from a remote channel, auto at the keyboard | `fs.write` inside the workspace, `app.open`, `screenshot.capture`, outbound HTTP to a domain on the allowlist |
-| `high` | always ask, always on the phone, shows the literal command | `shell.exec` outside the allowlist, `fs.write` outside the workspace, `fs.delete`, anything touching `~/.ssh`, `~/.aws`, browsers' cookie stores, package installs |
-| `denied` | never, no approval can override | `sudo`, `rm -rf /`, piping a download into a shell, writing to `.env`, reading keychain entries, disabling the audit log |
+| `low` | auto | `fs.list`, `fs.read` inside the workspace, `clipboard.read`, `system.info`, `gmail.search_threads`, `gmail.read_thread`, `calendar.list_events`, `notion.search`, `drive.list_files` |
+| `medium` | ask from a remote channel, auto at the keyboard | `fs.write` inside the workspace, `app.open`, `screenshot.capture`, outbound HTTP to a domain on the allowlist, creating a draft, appending to a Notion page, adding a calendar event, uploading a file |
+| `high` | always ask, always on the phone, shows the literal command or the exact message | `shell.exec` outside the allowlist, `fs.write` outside the workspace, `fs.delete`, anything touching `~/.ssh`, `~/.aws`, browsers' cookie stores, package installs, sending mail as me, sending a Slack message, sharing a file, inviting an attendee, changing permissions, deleting anything in an account |
+| `denied` | never, no approval can override | `sudo`, `rm -rf /`, piping a download into a shell, writing to `.env`, reading keychain entries, disabling the audit log, any MCP server that is not in the registry |
 
 Rules that matter more than the table:
 
@@ -37,8 +37,8 @@ Rules that matter more than the table:
 
 ## Secrets
 
-- `.env` locally, never committed; `.env.example` with names only.
-- Desktop app moves them to the OS keychain (Windows Credential Manager, macOS Keychain, libsecret) and `.env` becomes a dev-only path.
+- Model provider keys: `.env` locally for development only, never committed; `.env.example` with names only. Once the runner is installed they move to the keyring too and `.env` stops being used.
+- Integration tokens (Google, Notion, Slack) live only in the OS keyring through libsecret: written once when an OAuth flow ends, read when a call needs them. Not in config, not in env, not in the SQLite database, not in a log line. Hyprland ships no Secret Service, so `gnome-keyring` and `libsecret` are part of the install.
 - The agent cannot read `.env`, `~/.ssh`, `~/.aws`, `~/.config/gh` or a browser profile by tool call. Those paths are denied at the policy layer, before a job is created.
 - If a key ever appears in a transcript, the redactor replaces it and the run is flagged for rotation.
 
