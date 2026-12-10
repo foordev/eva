@@ -10,10 +10,11 @@ The agent has a shell on my laptop and a phone number I answer. That is the whol
 | 2 | **Credential theft.** Keys in `.env`, in shell history, in logs, in a tool result | Keys load from env or the OS keychain and are never placed in a prompt. Logs redact anything matching a secret pattern. Tool output is scanned for known key shapes before it reaches the model or the database |
 | 3 | **Stolen phone or Telegram session** | Device pairing tokens are revocable per device. A remote `lockdown` command drops the socket, denies all queued jobs and requires re-pairing. Remote sessions default to the strictest policy tier |
 | 4 | **Relay compromise** | The relay holds no model keys and no history. Job bodies live in a queue with a 10 minute TTL. Losing the relay leaks messages in flight, not the archive |
-| 5 | **A bug that runs the wrong thing** | Path resolution rejects anything outside the workspace root by real path, not by string prefix. Shell calls never use a shell string for allowlisted binaries; they spawn with an argv array. Timeouts kill the whole process group. No `sudo`, ever |
-| 6 | **Laptop theft or loss** | Disk encryption is assumed. Keys in the keychain. The database is readable if the disk is not encrypted, so that is a stated precondition, not a nice-to-have |
-| 7 | **Supply chain** | Lockfile committed, `ignore-scripts` for installs, dependencies pinned, updates reviewed rather than auto-merged |
-| 8 | **Runaway spend** | Per-run step ceiling, per-day token budget, hard stop when the budget is hit, and the run stops rather than silently downgrading |
+| 5 | **A bug that runs the wrong thing** | Path resolution rejects anything outside the workspace root by real path, not by string prefix. Shell calls never use a shell string for allowlisted binaries; they spawn with an argv array through a real PTY. Timeouts kill the whole process group. No `sudo`, ever. The systemd unit adds `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and one writable state directory |
+| 6 | **Synthetic input turned against me** | Typing and clicking are their own tools with their own tier, refused outright while the session is locked, and gated on the active window being read back before anything is typed into it. uinput access is a standing privilege, so it stays off until I install the udev rule and say so |
+| 7 | **Laptop theft or loss** | Disk encryption is assumed. Keys in the keychain. The database is readable if the disk is not encrypted, so that is a stated precondition, not a nice-to-have |
+| 8 | **Supply chain** | Lockfile committed, `ignore-scripts` for installs, dependencies pinned, updates reviewed rather than auto-merged |
+| 9 | **Runaway spend** | Per-run step ceiling, per-day token budget, hard stop when the budget is hit, and the run stops rather than silently downgrading |
 
 ## Approval tiers
 
@@ -47,7 +48,7 @@ The agent will read things written by other people: source files, issues, web pa
 
 1. **Everything from a tool is fenced and labelled** in the prompt as untrusted content with its source. That reduces the odds, it does not remove the risk.
 2. **The policy engine never reads the model's intent.** It reads the tool name and the input. That is the actual defence: the injected instruction still has to become a tool call that passes the tier table.
-3. **Egress is an allowlist.** Outbound HTTP from the runner only reaches the model providers and the relay, plus whatever I add. An exfiltration attempt to an unknown host fails and shows up as a denied `http.fetch`.
+3. **Egress is an allowlist.** Outbound HTTP from the runner only reaches the model providers and the relay, plus whatever I add. An exfiltration attempt to an unknown host fails and shows up as a denied `http.fetch`. The AI SDK's DNS-pinned fetch transport does not run on Bun, so this wrapper is ours, and it is the only way out.
 4. **Nothing from a tool result can change policy, config or the system prompt.** Those are loaded at startup, not from conversation.
 5. **A weekly look at the audit log** is part of using this thing, not an optional extra.
 
@@ -64,5 +65,5 @@ All three write a row to the audit log with the reason. The switch is a process 
 ## What is deliberately not solved in v1
 
 - **No end-to-end encryption** between the runner and the relay. TLS and a short-lived token only. The relay can see message bodies in flight. Fixing this means a device keypair and a sealed-box envelope on the job payload, which is a milestone of its own.
-- **No OS-level sandbox** around shell calls. v1 relies on allowlists, workspace scoping, argv-only spawning and approvals. A real sandbox (Windows Job Objects, macOS `sandbox-exec`, Linux bubblewrap/nsjail) is the right answer and is on the roadmap, not in v1.
+- **No per-command sandbox** around shell calls in v1. The systemd unit hardens the runner as a whole (no new privileges, read-only system paths, private tmp, one writable directory), and v1 relies on allowlists, workspace scoping, argv-only spawning and approvals. Wrapping each command in bubblewrap or nsjail is the right answer and lands in M5.
 - **No malware defence.** If a command downloads and runs something, that is on the approval, not on the agent.

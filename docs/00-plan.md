@@ -19,6 +19,13 @@ The reference that started this is a 10 second teaser for a personal assistant c
 
 eva takes the presence and pays off the promise: a named thing that greets me by name and answers out loud, with real hands on the real machine, memory across restarts, and an approval gate before anything destructive. The full reading of the reference is in [05-presence.md](05-presence.md). Presence is M4, not v1: capability first, character once the loop actually works.
 
+## The machine and the stack
+
+- **Laptop:** CachyOS, Arch family, KDE Plasma 6 on a Wayland session by default. The X11 session is not part of a default CachyOS install, so anything that assumes `xdotool` is out.
+- **Runtime:** Bun for everything. `bun install`, `bun.lock`, Bun workspaces, `bun test`, `bun build --compile` for a single-file runner binary. The AI SDK lists Bun as a supported package manager, and Bun has a native PTY (`Bun.Terminal`), so there is no `node-pty` and no Node shim anywhere.
+- **Service model:** the runner is a systemd user unit (`eva-runner.service`), not a desktop app with a window. That is the Linux answer to "takes control of my laptop when I run it": I start it, or it starts at login, and it is a service with a log, a restart policy and a kill switch.
+- **What that costs:** synthetic input on Wayland is the hard part, and it is where the plan spends real detail. See [06-linux-runner.md](06-linux-runner.md).
+
 ## v1 scope
 
 By the end of v1, from a Telegram message on my phone, I can:

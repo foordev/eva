@@ -24,9 +24,10 @@ The laptop dials out. Nothing dials in. That single decision removes port forwar
 
 ```
 apps/
-  desktop/     Tauri or Electron shell: tray icon, start/stop runner, local chat window
-  web/         Next.js: dashboard for runs, approvals, memory, config (deployed, optional in v1)
-  relay/       Small Node service: device pairing, authenticated WSS, job queue, Telegram webhook
+  runner/      the process on the laptop: embeds core, executes tools, serves the local UI,
+               ships as a systemd user unit and a single compiled Bun binary
+  ui/          the local web UI (chat, runs, approvals, the orb). Plain React, no Electron
+  relay/       Bun service: device pairing, authenticated WSS, job queue, Telegram webhook
 packages/
   core/        agent loop, model routing, prompt assembly, run state machine
   tools/       tool definitions and zod schemas, split host-side and cloud-side
@@ -35,7 +36,15 @@ packages/
   config/      eva.config.ts schema, env loading, secret resolution
 ```
 
-A single repo, pnpm workspaces, TypeScript everywhere, zod at every boundary. Node 22 or newer (the AI SDK requires it).
+A single repo, Bun workspaces (`"workspaces"` in the root `package.json`, `bun.lock` committed), TypeScript everywhere, zod at every boundary. No Node anywhere: no `node-pty`, no Electron, no `ts-node`.
+
+### Bun, and the two places it is not Node
+
+- The AI SDK lists Bun as a supported package manager, and the core API (`streamText`, `generateText`, tools) runs on it. `Bun.Terminal` covers the PTY need that `node-pty` exists for on Node.
+- **The SDK's DNS-pinned fetch transport does not run on Bun.** On Node the default download path for prompt and tool-result URLs validates and pins DNS through `guarded-fetch`; the SDK documents that this does not apply on Bun. Since eva fetches untrusted URLs, we own that layer: one `http.fetch` tool with a host allowlist, scheme checks and post-resolution IP checks, used everywhere instead of raw `fetch`.
+- **Fetch error classification differs under Bun** (a known SDK issue: Bun fetch errors were not recognised as retryable). So retries and provider fallback live in our wrapper around the call, not in the SDK's error path.
+
+That is the whole cost of Bun: two wrappers we would have written anyway for the egress allowlist, and no Node compatibility layer.
 
 ## The model layer
 
@@ -149,9 +158,9 @@ summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per
 
 | Piece | Where | Notes |
 | --- | --- | --- |
-| relay + Telegram webhook | one small always-on host (Fly.io class), or Supabase Realtime if I want zero servers | WebSockets do not survive serverless request limits |
+| relay + Telegram webhook | one small always-on host (Fly.io class), or Supabase Realtime if I want zero servers | WebSockets do not survive serverless request limits. Same Bun codebase, `bun build --compile` container |
 | web dashboard | Vercel | talks to the relay, holds no state of its own |
-| desktop app | my laptop | starts the runner, holds the keychain entries, tray kill switch |
+| runner | my laptop (CachyOS) | systemd user unit, `bun build --compile` binary, local UI on 127.0.0.1 |
 | model traffic | laptop to provider | never through the relay |
 
 ## Deliberate simplifications for v1

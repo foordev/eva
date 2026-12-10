@@ -4,13 +4,14 @@ Six milestones. Each one ends with something I can actually use, and an acceptan
 
 ## M0 - Skeleton and model layer
 
-Scope: pnpm workspace, TypeScript, zod config, `packages/core` with a chat loop, `roles.chat` with one provider and one fallback. A CLI that streams a reply.
+Scope: Bun workspace (`bun install`, `bun.lock`), TypeScript, zod config, `packages/core` with a chat loop, `roles.chat` with one provider and one fallback, our own retry wrapper and `http.fetch`. A CLI that streams a reply.
 
 Done when:
 - `pnpm dev "explain this repo"` streams tokens from the configured model.
 - Changing one line in `eva.config.ts` switches to a second provider, with no code change.
 - A deliberately bad API key falls through to the fallback and the run records which model answered.
 - `runs` and `messages` rows exist for every turn, with token counts.
+- `bun test` runs the suite and nothing needs Node: no `node-pty`, no `ts-node`, no `--bun` shim.
 
 ## M1 - Tools and the policy engine
 
@@ -20,17 +21,19 @@ Done when:
 - "list my projects and tell me which have uncommitted changes" produces several `fs.list` calls and one `shell.exec` per repo, all recorded.
 - A write outside the workspace root is refused with a clear error, and the run continues rather than dying.
 - `rm -rf /` and `sudo` are refused at the policy layer even if I approve, and the refusal is logged.
+- `shell.exec` runs through `Bun.Terminal`, so the child sees a real TTY: colours survive, `isatty()` is true, and a stop signal kills the process group rather than the parent only.
 - Every tool call is reconstructable from the database a day later.
 
 ## M2 - Runner, relay, pairing, Telegram
 
-Scope: the runner as a separate process, the relay with WSS and pairing, the Telegram channel, approval cards on the phone.
+Scope: the runner as a systemd user unit, the relay with WSS and pairing, the Telegram channel, approval cards on the phone.
 
 Done when:
 - From Telegram on the phone, with the laptop lid shut on the desk: "what is on the laptop's desktop" returns the answer.
 - A file write is requested from the phone, a card appears, denying it leaves the file untouched, approving it writes the file.
 - Killing the relay connection mid-run produces a clear error on the phone, not a hang.
 - The laptop asleep shows "device offline, queued" and delivers the answer when it wakes inside the queue TTL.
+- `systemctl --user status eva-runner` shows the unit healthy, `journalctl --user -u eva-runner` holds the run log, and `systemctl --user stop eva-runner` closes the relay socket instead of leaving a zombie session behind.
 
 ## M3 - Memory
 
@@ -41,16 +44,27 @@ Done when:
 - A 200-turn conversation still answers in roughly the same time and token count as a 20-turn one.
 - "Forget that" removes the fact from `facts` and from what gets retrieved.
 
-## M4 - Voice and the desktop shell
+## M4 - Voice and the local UI
 
-Scope: the desktop app (tray, start/stop, kill switch, local chat), the presence layer (state orb, wake line by name, personality fragment), speech in and out, push to talk.
+Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (state orb, wake line by name, personality fragment), speech in and out over PipeWire, push to talk. No Electron: the UI is a web page, and the runner behind it is a service.
 
 Done when:
-- The app starts the runner on login and shows live state in the tray.
+- `systemctl --user enable eva-runner` brings it up at login, and the orb in the local UI shows the same state as `eva status` in a terminal.
 - The global hotkey stops a running job within a second, and the audit log records it.
 - A spoken question gets a spoken answer, and the transcript lands in the same conversation as the text ones.
 - The orb shows the real state: it is visibly different while a tool is running and while a job waits for approval, and it never shows "thinking" when the runner is offline.
 - The first line of a new session greets me by name and reflects what we last worked on, without repeating itself two sessions in a row.
+
+## M4.5 - Screen and input, on Wayland
+
+Scope: `screen.capture`, `window.list`, `window.activate`, `input.type`, `input.key`, `pointer.move`, `pointer.click`, with the backends and the support matrix in [06-linux-runner.md](06-linux-runner.md).
+
+Done when:
+- A screenshot comes back at the right scale: capture at device pixels, report logical pixels, and a crop lands on the intended window on a scaled display.
+- `window.activate` sets the active window and reads it back to confirm before anything types into it.
+- Typing works on the Plasma Wayland session through kwtype when it is installed, and the refusal when it is not names the package to install instead of failing quietly.
+- Pointer moves are chunked and corrected: a target lands within 1px, with the cursor read back from KWin between passes.
+- Everything in this milestone refuses to act while the session is locked, and says why.
 
 ## M5 - Hardening
 

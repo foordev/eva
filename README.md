@@ -4,6 +4,8 @@ A personal AI agent that runs on my laptop and answers from anywhere.
 
 Status: **planning**. This repo holds the plan and the decisions behind it. No code yet, on purpose.
 
+Runs on my laptop: **CachyOS** (Arch family, KDE Plasma 6 on Wayland), built with **Bun and TypeScript**. No Node shim, no Electron.
+
 Three things make eva different from a chat window:
 
 1. **Any model.** The model layer is config, not a commitment. One agent, swap the provider per task or per run: Anthropic, OpenAI, Google, OpenRouter, Groq, DeepSeek, xAI, a local Ollama, or a single Vercel AI Gateway key.
@@ -20,10 +22,11 @@ Three things make eva different from a chat window:
 | [docs/03-roadmap.md](docs/03-roadmap.md) | Milestones with acceptance tests, in build order |
 | [docs/04-open-questions.md](docs/04-open-questions.md) | The decisions still open, each with the default I would pick |
 | [docs/05-presence.md](docs/05-presence.md) | The reference that kicked this off, what it shows, and the presence layer we build to beat it |
+| [docs/06-linux-runner.md](docs/06-linux-runner.md) | The CachyOS specifics: Bun, systemd, Wayland versus X11 input, screen capture, packaging |
 
 ## Ground rules
 
-1. **No secrets in the repo.** Keys live in `.env` locally, and in the OS keychain once the desktop app exists. `.env.example` lists names only.
+1. **No secrets in the repo.** Keys live in `.env` locally, and in the kernel keyring or a `0600` file under `~/.config/eva` once the runner is installed. `.env.example` lists names only.
 2. **No shell the agent cannot be stopped from.** Every dangerous call is either inside an allowlist or waits for an explicit approval. Deny beats ask beats auto.
 3. **Local-first.** Memory, transcripts and machine access stay on the laptop. The relay carries messages in flight and keeps nothing.
 4. **The model proposes, the policy engine decides.** Nothing the model says can raise its own permissions.
