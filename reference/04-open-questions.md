@@ -114,3 +114,15 @@ Community Google servers and random GitHub MCP servers exist for everything. Eac
 Slack's MCP server is official but built for approved apps: a registered app, admin sign-off, no dynamic registration. He does not use Slack today.
 
 **Default: out of scope. Revisit only if a workspace appears that he administers.**
+
+## 19. What if the AI SDK does not hold up on Bun?
+
+The vendor lists Bun as a supported package manager but publishes no Bun support statement for the SDK itself, and `vercel/ai` has open Bun-specific bugs. M0 is where this is settled with one provider, streaming, a tool call and a fallback hop. If it breaks, the options in order of cost: pin the SDK version and keep our own retry and fetch wrappers; run `core` under Node as a sidecar while the runner stays on Bun; or replace the model client with a thinner one that speaks the provider's HTTP API directly and loses the tool loop and provider adapters with it.
+
+**Default: pin and wrap first. A Node sidecar for `core` only if the SDK breaks outright, and never for the runner, since the runner is where the PTY and the machine access live.**
+
+## 20. Does eva support Hyprland older than 0.55?
+
+The dispatcher surface moved to Lua in 0.55, `hyprctl dispatch movecursor X Y` is gone on current releases, and 0.57 removed legacy config support outright. Supporting older releases means a second adapter for a form that upstream has already deleted.
+
+**Default: 0.55 and newer only, refused below with a message that names the version. One adapter, no guessing.**

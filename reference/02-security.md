@@ -38,7 +38,7 @@ Rules that matter more than the table:
 ## Secrets
 
 - Model provider keys: `.env` locally for development only, never committed; `.env.example` with names only. Once the runner is installed they move to the keyring too and `.env` stops being used.
-- Integration tokens (Google, Notion, Slack) live only in the OS keyring through libsecret: written once when an OAuth flow ends, read when a call needs them. Not in config, not in env, not in the SQLite database, not in a log line. Hyprland ships no Secret Service, so `gnome-keyring` and `libsecret` are part of the install.
+- Integration tokens (Google, Notion, Slack) live only in the OS keyring through libsecret: written once when an OAuth flow ends, read when a call needs them. Not in config, not in env, not in the SQLite database, not in a log line. Hyprland ships no Secret Service, so a Secret Service provider has to be installed and `libsecret` is the client that talks to it. Any provider works: `gnome-keyring`, KWallet or KeePassXC.
 - The agent cannot read `.env`, `~/.ssh`, `~/.aws`, `~/.config/gh` or a browser profile by tool call. Those paths are denied at the policy layer, before a job is created.
 - If a key ever appears in a transcript, the redactor replaces it and the run is flagged for rotation.
 

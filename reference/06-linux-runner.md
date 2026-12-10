@@ -9,7 +9,7 @@ Hyprland has no X11 session. That deletes half of the previous version of this f
 - **Bun only.** `bun install`, `bun.lock` committed, Bun workspaces in the root `package.json`, `bun test`, `bun run --filter` across packages.
 - **One binary.** `bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner` produces a single executable, so the machine needs Bun to build it, not to run it.
 - **PTY without native modules.** `Bun.spawn(cmd, { terminal: { cols, rows } })` and `Bun.Terminal` give a real pseudo-terminal. That is what `node-pty` exists for on Node, and here it would mean `node-gyp`, a compiler and a rebuild on every Bun upgrade.
-- **The AI SDK runs on Bun**, and the SDK lists Bun among its supported package managers. Two known gaps, both handled in our own code rather than a shim:
+- **The AI SDK on Bun is a claim to test, not a documented fact.** Bun is a supported package manager, but the vendor publishes no Bun support statement for the SDK and `vercel/ai` has open Bun-specific bugs (3278, 12042), so M0 has to prove the SDK path itself. Two known gaps on top of that, both handled in our own code rather than a shim:
   - the SDK's DNS-pinned fetch transport is Node-only, so URL fetching goes through our `http.fetch` tool with its allowlist and post-resolution checks;
   - fetch errors under Bun were not classified as retryable by the SDK, so retry and provider fallback live in our wrapper.
 
@@ -50,7 +50,7 @@ WantedBy=default.target
 
 Notes that matter in practice:
 
-- **The unit has to live inside the session.** `hyprctl` finds Hyprland through `HYPRLAND_INSTANCE_SIGNATURE`, which only processes in the session have, and the same is true for `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. If the session is started through a session manager that exports its environment to the systemd user manager, this is already done. If not, `systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS` from an `exec-once` is the fix, and the runner should fail loudly with "no Hyprland instance in the environment" rather than half working.
+- **The unit has to live inside the session.** `hyprctl` finds Hyprland through `HYPRLAND_INSTANCE_SIGNATURE`, which only processes in the session have, and the same is true for `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. If the session is started through a session manager that exports its environment to the systemd user manager, this is already done. If not, running `systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS` at session start is the fix, and the runner should fail loudly with "no Hyprland instance in the environment" rather than half working. Put that call in the config format the release actually loads: Hyprland 0.57 removed legacy `hyprland.conf` support outright (PR 15539), so on current releases it goes in the Lua config, and an old `exec-once = ...` line will simply never run.
 - **`graphical-session.target` may not exist** on a plain Hyprland session. If it does not, start the unit from `exec-once` instead of `WantedBy`, and keep `PartOf` out.
 - `MemoryDenyWriteExecute` stays off. The JS engine needs writable and executable pages, and turning it on breaks the runner in a way that looks like a random crash.
 - `loginctl enable-linger` would start it before login. Off in v1: a shell that starts before anyone logs in is a different threat model, and this is a desktop.
@@ -102,7 +102,8 @@ Rules the runner has to hold:
 - **Cap the image ourselves.** Providers silently shrink images over roughly 1.15 megapixels or 1568px on the long edge, and when they do, every coordinate the model returns is in a space we no longer know. Downscale to a size we chose, and make `grim -s` do it so the capture is already in that space.
 - **`grim` truncates sizes.** A scale of 0.8333 on an 864px height lands on 719.99 and comes out 719. Nudge the scale or round up, or a one-pixel drift becomes a crop that is one row short.
 - **Multi-monitor:** client coordinates are global layout coordinates across the whole layout, not per-monitor. Capture per monitor with `grim -o`, convert with that monitor's position from `hyprctl -j monitors`, and never assume the primary monitor starts at 0,0.
-- **Fractional scaling is not settled.** Hyprland issue discussion #12429 (0.52.1) reports fractional scaling not being applied to logical monitor size, which breaks tools that assume it, `slurp` included. So: read `scale` from `hyprctl -j monitors`, do the arithmetic in our code, and treat `slurp` as a convenience whose output gets corrected.
+- **Fractional scaling: `slurp` and `hyprctl` disagree on any scaled output.** Confirmed by the verification pass, so this is a rule rather than an open question: `hyprctl` reports size after scale while `slurp` gets unscaled dimensions when fractional scale is not negotiated, which means a capture region computed from `hyprctl` width and height is wrong on any scaled output. (Same family as issue #12429 on 0.52.1, but not limited to it.) So: read `scale` from `hyprctl -j monitors`, do the arithmetic in our code, and treat `slurp` as a convenience whose output gets corrected before `grim` sees it.
+- **One thing in the table above is still unverified.** The verification pass described `hyprctl` monitors as reporting logical size after scale, which reads against the table's "device pixels" row. Which unit `hyprctl -j monitors` reports decides the whole conversion, so item 3 of the checks below settles it on the real machine before anything depends on it. Until then the table is the model and that check is the truth.
 
 ## What DankMaterialShell changes
 
@@ -118,7 +119,7 @@ DMS is a Quickshell shell with a Go backend, and it owns more of the session tha
 
 ## Version sensitivity
 
-Hyprland's dispatcher surface moved to a Lua API in current releases: the 0.57 docs describe `hl.dsp.cursor.move({ x, y })`, `hl.dsp.focus({ window })`, `hl.dsp.send_shortcut({ mods, key })`. Older releases take the classic form, `hyprctl dispatch movecursor X Y`. The runner checks `hyprctl version` at startup, picks the adapter, and fails with a clear message when neither form works. One file, one version check, no guessing.
+**eva targets Hyprland 0.55 and newer.** The dispatcher surface moved to a Lua API in 0.55: `hl.dsp.cursor.move({ x, y })`, `hl.dsp.focus({ window })`, `hl.dsp.send_shortcut({ mods, key })`. 0.54 and older used the classic table entries, and on 0.57 `hyprctl dispatch` itself takes Lua, so `hyprctl dispatch movecursor X Y` is dead on current releases. 0.57 also removed legacy config support outright, which means old `hyprland.conf` snippets do not load at all. The runner reads `hyprctl version` at startup, refuses anything below 0.55 with a message that says so, and fails loudly if the dispatcher form it knows is rejected. One file, one version check, no guessing.
 
 ## v1 support matrix
 

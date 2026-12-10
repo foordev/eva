@@ -39,13 +39,13 @@ packages/
 
 A single repo, Bun workspaces (`"workspaces"` in the root `package.json`, `bun.lock` committed), TypeScript everywhere, zod at every boundary. No Node anywhere: no `node-pty`, no Electron, no `ts-node`.
 
-### Bun, and the two places it is not Node
+### Bun, and the three places it is not Node
 
-- The AI SDK lists Bun as a supported package manager, and the core API (`streamText`, `generateText`, tools) runs on it. `Bun.Terminal` covers the PTY need that `node-pty` exists for on Node.
+- **The vendor does not state Bun support for the SDK.** Bun is a supported package manager and `Bun.Terminal` (since v1.3.5) covers the PTY need that `node-pty` exists for on Node, but Vercel publishes no Bun support statement for the AI SDK and `vercel/ai` carries open Bun-specific bugs (3278, 12042). So "the SDK runs on Bun" is an M0 acceptance test rather than a documented fact. If it fails, the choices are pinning the SDK version, a Node sidecar for `core` alone, or another client library, and that is a decision taken at M0 with evidence: [open question 19](04-open-questions.md).
 - **The SDK's DNS-pinned fetch transport does not run on Bun.** On Node the default download path for prompt and tool-result URLs validates and pins DNS through `guarded-fetch`; the SDK documents that this does not apply on Bun. Since eva fetches untrusted URLs, we own that layer: one `http.fetch` tool with a host allowlist, scheme checks and post-resolution IP checks, used everywhere instead of raw `fetch`.
 - **Fetch error classification differs under Bun** (a known SDK issue: Bun fetch errors were not recognised as retryable). So retries and provider fallback live in our wrapper around the call, not in the SDK's error path.
 
-That is the whole cost of Bun: two wrappers we would have written anyway for the egress allowlist, and no Node compatibility layer.
+That is the whole cost of Bun: two wrappers we would have written anyway for the egress allowlist, no Node compatibility layer, and one vendor claim we have to prove ourselves.
 
 ## The model layer
 
@@ -107,7 +107,9 @@ const readFile = tool({
 });
 ```
 
-**The second tool source is MCP.** Account tools (Gmail, Calendar, Drive, Docs, Sheets, Notion) are not written by hand: `createMCPClient` from `@ai-sdk/mcp` connects to each provider's hosted MCP server, converts its tools into AI SDK tools, and they go into the same `tools` object with a namespace prefix (`gmail.search_threads`). The loop does not care where a tool comes from. The policy engine does, because the tier table is keyed by server and tool. Details in [07-integrations.md](07-integrations.md).
+**The second tool source is MCP.** Account tools (Gmail, Calendar, Drive, Docs, Sheets, Notion) are not written by hand: `createMCPClient` from `@ai-sdk/mcp` connects to each provider's hosted MCP server, converts its tools into AI SDK tools, and they go into the same `tools` object with a namespace prefix (`gmail.search_threads`). The loop does not care where a tool comes from. The policy engine does, because the tier table is keyed by server and tool.
+
+Two facts about the transport, from the verification pass: the SDK advertises both `http` (Streamable HTTP) and `sse`, but Notion has deprecated `/sse` and Slack never offered it, so **eva configures `http` only and `sse` is not a fallback**. And Google's MCP servers are **stateless**: there is no `initialize` session to hold, metadata comes from `server/discover`, and `clientCapabilities` has to ride in `params._meta` on every `tools/list` and `tools/call`. Details in [07-integrations.md](07-integrations.md).
 
 Why the split: the model process must never be the process with a shell. `core` can crash, be prompt-injected, or run a model that hallucinates a tool name, and the worst outcome is a rejected job, not a command.
 

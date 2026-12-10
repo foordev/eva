@@ -22,6 +22,7 @@ Everything below is the working out behind those seven.
 | [reference/05-presence.md](reference/05-presence.md) | The Kalmax reel as the reference, what it shows, and the presence layer we build to beat it |
 | [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |
 | [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
+| [VERIFICATION.md](VERIFICATION.md) | The verification record: one row per load-bearing claim, its verdict and its primary source, and the log of every doc edit a verdict forced |
 
 ## The stack, in one line
 

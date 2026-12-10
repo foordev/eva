@@ -22,7 +22,7 @@ eva takes the presence and pays off the promise: a named thing that greets me by
 ## The machine and the stack
 
 - **Laptop:** CachyOS, Arch family. The desktop is Hyprland (wlroots-based) with DankMaterialShell on top, Wayland only: Hyprland has no X11 session, so anything that assumes `xdotool` is out.
-- **Runtime:** Bun for everything. `bun install`, `bun.lock`, Bun workspaces, `bun test`, `bun build --compile` for a single-file runner binary. The AI SDK lists Bun as a supported package manager, and Bun has a native PTY (`Bun.Terminal`), so there is no `node-pty` and no Node shim anywhere.
+- **Runtime:** Bun for everything. `bun install`, `bun.lock`, Bun workspaces, `bun test`, `bun build --compile` for a single-file runner binary. Bun has a native PTY (`Bun.Terminal`, since v1.3.5), so there is no `node-pty` and no Node shim anywhere. The AI SDK lists Bun as a supported package manager but makes no Bun support statement for the SDK itself, so the SDK's Bun path is a test at M0, not a vendor promise: rows 3 and 6 in [VERIFICATION.md](../VERIFICATION.md), and [open question 19](04-open-questions.md) for the fallback.
 - **Service model:** the runner is a systemd user unit (`eva-runner.service`), not a desktop app with a window. That is the Linux answer to "takes control of my laptop when I run it": I start it, or it starts at login, and it is a service with a log, a restart policy and a kill switch.
 - **What that costs:** synthetic input on Wayland is usually the hard part. On Hyprland the compositor itself speaks the virtual pointer and virtual keyboard protocols, so it stops being a privilege problem and becomes a coordinate problem, which is where the plan spends its detail. See [06-linux-runner.md](06-linux-runner.md).
 

@@ -32,6 +32,8 @@ Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-archi
 
 **Still open:** which providers get wired first, and the cap number. Whether the cap is a hard stop or a warning is settled: hard stop.
 
+**Caveat from the verification pass:** the AI SDK lists Bun as a supported package manager, but it publishes no Bun support statement for the SDK itself and `vercel/ai` carries open Bun-specific bugs. "The SDK runs on Bun" is therefore a test eva has to pass at M0, not a vendor promise. The fallback is [open question 19](reference/04-open-questions.md).
+
 Reference: [01-architecture](reference/01-architecture.md)
 
 ## 4. Approval
@@ -51,6 +53,8 @@ Reference: [02-security](reference/02-security.md)
 **Why:** every provider now ships a server, so the work moves from writing clients to wiring auth and approvals, which is where the risk actually is.
 
 **Still open:** whether eva may ever send as me without a card, and whether third-party MCP servers are allowed at all. Both defaults are no.
+
+**Corrected by the verification pass:** the auth work is bigger than "register and go". Google has no dynamic client registration, so eva needs a static OAuth client id and secret from my own Cloud project; Google's MCP servers are stateless, so the client speaks `server/discover` rather than a normal `initialize` handshake; and Google answers tool listings before OAuth finishes, so "connected" and "authenticated" are two separate states. Detail in [07-integrations](reference/07-integrations.md).
 
 Reference: [07-integrations](reference/07-integrations.md)
 
@@ -81,7 +85,7 @@ Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](refere
 - **Build order and acceptance tests.** [03-roadmap](reference/03-roadmap.md).
 - **Hardening.** Per-command sandbox, end to end encryption to the relay, budget enforcement. M5.
 - **Every open decision, with my default for each.** [04-open-questions](reference/04-open-questions.md).
-- **Whether these claims actually hold.** One row per load-bearing claim, with a verdict and a primary source: [VERIFICATION.md](VERIFICATION.md).
+- **Whether these claims actually hold.** One row per load-bearing claim, with a verdict and a primary source, and a log of every doc edit a verdict forced: [VERIFICATION.md](VERIFICATION.md).
 
 ## Where these seven disagree with the deep docs
 
