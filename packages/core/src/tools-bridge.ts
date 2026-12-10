@@ -52,6 +52,13 @@ export type SpawnOrigin = {
 
 export type SpawnHandler = (request: SpawnInput, origin: SpawnOrigin) => Promise<unknown>;
 
+/**
+ * A tool whose work lives in the runner: memory and wakes need the database,
+ * spawn needs the run tree. Keyed by tool name, so the bridge stays one loop
+ * and every such tool still goes through the tier table first.
+ */
+export type ToolHandler = (input: unknown) => Promise<unknown>;
+
 export type HostToolOptions = {
   policy: PolicyContext;
   approve: Approver;
@@ -62,6 +69,8 @@ export type HostToolOptions = {
   enabledTools?: string[];
   /** Executes `agent.spawn`. Without one, that tool refuses and says why. */
   spawn?: SpawnHandler;
+  /** Executors for the runner-side tools, by tool name. */
+  handlers?: Record<string, ToolHandler>;
   /** Where this run sits, passed through to the spawn handler. */
   origin?: SpawnOrigin;
 };
@@ -81,6 +90,15 @@ export function createHostTools(options: HostToolOptions): HostTools {
   const tools: ToolSet = {};
   const verdicts: HostTools["verdicts"] = [];
   const enabled = options.enabledTools ? new Set(options.enabledTools) : undefined;
+  const handlers: Record<string, ToolHandler> = { ...options.handlers };
+  if (options.spawn) {
+    const spawn = options.spawn;
+    handlers["agent.spawn"] = (input) =>
+      spawn(
+        input as SpawnInput,
+        options.origin ?? { runId: "", jobId: "", depth: 0, lineage: [] },
+      );
+  }
 
   for (const definition of TOOL_DEFINITIONS) {
     if (enabled && !enabled.has(definition.name)) continue;
@@ -136,13 +154,12 @@ export function createHostTools(options: HostToolOptions): HostTools {
         }
 
         try {
-          const output =
-            definition.name === "agent.spawn"
-              ? await runSpawn(options, input as SpawnInput)
-              : await definition.run(input as never, {
-                  workspaceRoot: options.policy.workspaceRoot,
-                  timeoutMs: options.timeoutMs,
-                });
+          const output = definition.runnerExecuted
+            ? await runInRunner(definition.name, handlers, input)
+            : await definition.run(input as never, {
+                workspaceRoot: options.policy.workspaceRoot,
+                timeoutMs: options.timeoutMs,
+              });
           finish("ok", output, approvedBy);
           return output;
         } catch (error) {
@@ -160,12 +177,17 @@ export function createHostTools(options: HostToolOptions): HostTools {
   return { tools, verdicts };
 }
 
-async function runSpawn(options: HostToolOptions, input: SpawnInput): Promise<unknown> {
-  if (!options.spawn) {
+async function runInRunner(
+  name: string,
+  handlers: Record<string, ToolHandler>,
+  input: unknown,
+): Promise<unknown> {
+  const handler = handlers[name];
+  if (!handler) {
     throw new ToolError(
-      "agent.spawn has no executor in this build: the runner wires it, and this call came from a path that did not. Nothing was started.",
+      `${name} has no executor in this build: the runner wires it, and this call came from a path that did not. Nothing ran.`,
       "refused",
     );
   }
-  return options.spawn(input, options.origin ?? { runId: "", jobId: "", depth: 0, lineage: [] });
+  return handler(input);
 }

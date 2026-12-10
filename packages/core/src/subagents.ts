@@ -204,6 +204,10 @@ export async function spawnSubAgent(
       jobHash: hash,
       budget: { ceilingUsd: remaining },
       channel: "subagent",
+      // The job text is the whole brief. A child does not inherit the parent's
+      // conversation, its facts or its summary, so what it knows is exactly what
+      // it was told, which is what makes its answer checkable against the job.
+      memory: false,
       ...(request.maxSteps ? { maxSteps: request.maxSteps } : {}),
       ...(atMaxDepth ? {} : { spawn: (next: SpawnInput, nextOrigin: SpawnOrigin) => spawnSubAgent(deps, next, nextOrigin) }),
     },

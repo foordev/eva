@@ -2,7 +2,7 @@
 
 A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI) and M1.6 (sub-agents, with caps that refuse) are in the repo with passing acceptance tests. Everything past M1.6 is still plan, in [PLAN.md](PLAN.md).
+Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse) and M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
 
 ## Start here
 
@@ -17,7 +17,7 @@ and not used.
 
 ```
 bun install
-bun test                 # 87 tests: policy, PTY, database, loop, providers, secrets, sub-agents, dashboard, CLI. No keys, no network.
+bun test                 # 122 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -28,10 +28,35 @@ bun run apps/runner/src/index.ts runs     # the audit trail, with children inden
 bun run apps/runner/src/index.ts ui       # the local dashboard for pasting keys, 127.0.0.1
 bun run apps/runner/src/index.ts secret list
 bun run apps/runner/src/index.ts secrets  # who set which secret, and from where
+bun run apps/runner/src/index.ts wakes    # the wakes still pending, and when they fire next
+bun run apps/runner/src/index.ts wakes run   # fire whatever is due now, once, and exit
+bun run apps/runner/src/index.ts daemon   # stay up and fire wakes as they come due
 
 bun run chat "spawn job: list files"      # a sub-agent does one job and returns a summary
 bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner   # one binary
 ```
+
+**It remembers, and it keeps its own time.** Two things outlive a conversation: what
+it knows about him, and work it scheduled for later. Both are rows in the same SQLite
+file, so both survive a crash and show up in `eva runs`.
+
+```
+you> remember prefers short answers with no filler
+  [memory.remember ok memory.remember]
+you> remind me check the build
+  [wake.create ok wake.create]
+```
+
+The facts are rendered into `~/.eva/knowledge/` after every write (`about-me.md`,
+`preferences.md`, `index.md`), so what it knows is a file he can read, diff and delete.
+The prompt carries the recent turns verbatim, a rolling summary of everything older, and
+the facts that match the message, under a character ceiling, so a long conversation costs
+about what a short one does. "Forget that" is a delete, and deleting is the one memory
+action that always asks.
+
+A wake is a prompt that comes back later, through the same `ask()` as anything he types:
+same tools, same tiers, same approval card. A wake that came due while the machine was
+off is delivered once, late, and says how late it is.
 
 **No API key is needed to try it.** The shipped `eva.config.ts` points
 `roles.chat` at the `stub` provider, which is a real AI SDK language model with a
@@ -97,7 +122,7 @@ apps/ui/           M4. placeholder
 packages/core/     model resolution, fallback, the agent loop, the tool bridge
 packages/tools/    tool definitions, the tier table and the policy engine
 packages/config/   eva.config.ts schema, env loading, secret resolution
-packages/memory/   SQLite schema, migrations, the audit queries
+packages/memory/   SQLite schema, migrations, the audit queries, facts, wakes, the knowledge rendering
 packages/protocol/ zod shapes shared across every boundary
 ```
 

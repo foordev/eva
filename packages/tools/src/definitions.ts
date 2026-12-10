@@ -19,6 +19,14 @@ export type ToolDefinition = {
   description: string;
   schema: z.ZodType;
   run: (input: never, ctx: ToolRunContext) => Promise<unknown>;
+  /**
+   * The work needs the database, the run tree or the clock, which live in the
+   * runner. The bridge then looks for a handler by name instead of calling
+   * `run`, and refuses out loud when there is none. A definition is never
+   * silently skipped, and a tool cannot opt out of the tier table by being
+   * runner-executed: `evaluate` still runs first, for every tool.
+   */
+  runnerExecuted?: boolean;
 };
 
 /** A refusal the model can read and act on, rather than a crash. */
@@ -202,6 +210,7 @@ export const agentSpawn: ToolDefinition = {
     tools: z.array(z.string()).optional().describe("Narrow the child's tool set to these tool names."),
     maxSteps: z.number().int().positive().max(24).optional().describe("Step ceiling for the child."),
   }),
+  runnerExecuted: true,
   run: (async () => {
     throw new ToolError(
       "agent.spawn is executed by the runner, which holds the caps and the audit trail. " +
@@ -211,7 +220,144 @@ export const agentSpawn: ToolDefinition = {
   }) as ToolDefinition["run"],
 };
 
-export const TOOL_DEFINITIONS: ToolDefinition[] = [fsList, fsRead, fsWrite, systemInfo, shellExec, agentSpawn];
+/**
+ * Memory tools. These are runner-executed because they write to the database
+ * that the runner owns, and they are tools rather than prompt instructions
+ * because a fact eva chose to keep should be a row you can read, correct and
+ * delete, not a sentence buried in a transcript.
+ *
+ * The tiers are the interesting part. Remembering something new is low: it
+ * costs a row and nothing else. Rewriting a fact that already exists is medium,
+ * because the old text is what was said and the new text is a claim about it.
+ * Forgetting is high, and it always asks.
+ */
+export const memoryRemember: ToolDefinition = {
+  name: "memory.remember",
+  description:
+    "Keep one durable fact about him, in one short sentence, so it survives the conversation. " +
+    "Use it for preferences, people, projects and decisions, not for the passing state of a task. " +
+    "Pass id to correct a fact you already have instead of adding a near-duplicate.",
+  schema: z.object({
+    text: z.string().min(3).max(400).describe("The fact, as one sentence in the third person."),
+    kind: z
+      .enum(["fact", "preference", "person", "project", "decision"])
+      .default("fact")
+      .describe("What sort of thing this is. Preferences are the ones worth keeping most carefully."),
+    subject: z.string().max(80).optional().describe("Who or what it is about, when that is not him."),
+    id: z
+      .string()
+      .optional()
+      .describe("An existing fact id, to replace that fact's text rather than add another one."),
+  }),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError(
+      "memory.remember is executed by the runner, which holds the database. Nothing was written.",
+      "refused",
+    );
+  }) as ToolDefinition["run"],
+};
+
+export const memoryForget: ToolDefinition = {
+  name: "memory.forget",
+  description:
+    "Delete a fact by id, or every fact matching a phrase. Always asks first, and the approval card shows the exact text that will be deleted.",
+  schema: z.object({
+    id: z.string().optional().describe("The fact id to delete."),
+    match: z.string().min(3).optional().describe("Delete facts whose text contains this phrase."),
+  }),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError("memory.forget is executed by the runner. Nothing was deleted.", "refused");
+  }) as ToolDefinition["run"],
+};
+
+export const memorySearch: ToolDefinition = {
+  name: "memory.search",
+  description:
+    "Search the facts eva has kept. The prompt already carries the facts that match this turn, so use this only when you need to check whether something specific is known, or to find an id to correct.",
+  schema: z.object({
+    query: z.string().min(1).describe("Words to look for."),
+    limit: z.number().int().positive().max(50).default(10),
+  }),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError("memory.search is executed by the runner.", "refused");
+  }) as ToolDefinition["run"],
+};
+
+/**
+ * Wakes. A wake is eva's own alarm clock: a prompt that comes back later,
+ * through the same path as anything he types. Creating one is medium, because
+ * it schedules work that will run when nobody is watching. Cancelling is medium
+ * for the same reason. Listing is low.
+ */
+export const wakeCreate: ToolDefinition = {
+  name: "wake.create",
+  description:
+    "Schedule a prompt to come back to you later. One-shot with at (ISO time), or repeating with everyMinutes. " +
+    "The prompt is what you will be asked when it fires, so write it as an instruction to yourself. " +
+    "It runs through the normal path, tools and approvals included.",
+  schema: z.object({
+    prompt: z.string().min(3).max(600).describe("What to do when it fires, in the imperative."),
+    at: z.string().optional().describe("When to fire, ISO 8601. One-shot unless everyMinutes is also given."),
+    everyMinutes: z
+      .number()
+      .int()
+      .min(5)
+      .max(10_080)
+      .optional()
+      .describe("Repeat every N minutes. The next fire counts from the scheduled time, not from when it ran."),
+    condition: z
+      .string()
+      .max(400)
+      .optional()
+      .describe("For a repeating wake: the thing to check, so a fire that finds it false can say so in one line."),
+    conversationId: z
+      .string()
+      .optional()
+      .describe("Which conversation the answer belongs in. Defaults to this one."),
+  }),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError("wake.create is executed by the runner. Nothing was scheduled.", "refused");
+  }) as ToolDefinition["run"],
+};
+
+export const wakeList: ToolDefinition = {
+  name: "wake.list",
+  description: "List the wakes that are still pending, with their next fire time and id.",
+  schema: z.object({}),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError("wake.list is executed by the runner.", "refused");
+  }) as ToolDefinition["run"],
+};
+
+export const wakeCancel: ToolDefinition = {
+  name: "wake.cancel",
+  description: "Cancel a pending wake by id. Use wake.list first to find the id.",
+  schema: z.object({ id: z.string().min(1).describe("The wake id, as returned by wake.create or wake.list.") }),
+  runnerExecuted: true,
+  run: (async () => {
+    throw new ToolError("wake.cancel is executed by the runner. Nothing was cancelled.", "refused");
+  }) as ToolDefinition["run"],
+};
+
+export const TOOL_DEFINITIONS: ToolDefinition[] = [
+  fsList,
+  fsRead,
+  fsWrite,
+  systemInfo,
+  shellExec,
+  agentSpawn,
+  memoryRemember,
+  memoryForget,
+  memorySearch,
+  wakeCreate,
+  wakeList,
+  wakeCancel,
+];
 
 export function findTool(name: string): ToolDefinition | undefined {
   return TOOL_DEFINITIONS.find((definition) => definition.name === name);

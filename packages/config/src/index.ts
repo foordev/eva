@@ -107,6 +107,34 @@ export const ConfigSchema = z.object({
     .object({ maxSteps: z.number().int().positive().default(12) })
     .prefault({}),
   /**
+   * Memory. The recent window and the facts cap are what keep a long
+   * conversation from growing the prompt: everything older becomes a summary,
+   * and facts are retrieved by relevance rather than injected whole.
+   */
+  memory: z
+    .object({
+      /** Turns kept verbatim in the prompt. */
+      recentMessages: z.number().int().positive().default(12),
+      /** Facts retrieved per turn, at most. */
+      factsInPrompt: z.number().int().positive().default(8),
+      /** A hard ceiling on the assembled prompt, in characters. */
+      contextChars: z.number().int().positive().default(8000),
+      /** Summarise once this many messages have piled up beyond the summary. */
+      summariseAfter: z.number().int().positive().default(40),
+      /** Where the readable copy of what eva knows is rendered. */
+      knowledgeDir: z.string().default("~/.eva/knowledge"),
+    })
+    .prefault({}),
+  /** The clock: how often the runner checks for due wakes, and how late is late. */
+  wakes: z
+    .object({
+      tickSeconds: z.number().int().min(1).default(15),
+      /** Past this, a fired wake says it was late and by how much. */
+      lateGraceSeconds: z.number().int().nonnegative().default(60),
+      maxPending: z.number().int().positive().default(50),
+    })
+    .prefault({}),
+  /**
    * The sub-agent layer. Caps are refusals, not warnings, and every role a child
    * may run on is named here rather than chosen by a model.
    */

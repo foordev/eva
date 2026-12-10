@@ -84,7 +84,9 @@ Reference: [07-integrations](reference/07-integrations.md)
 
 **And what it learns about me is a growing file, not a side effect.** A `facts` table with full-text search, rendered after every write into `~/.eva/knowledge/` so it is something I can read, diff and delete, and retrieved into the prompt by relevance rather than injected whole. "Forget that" is a delete. Design and its limits: [08-memory-and-self-improvement](reference/08-memory-and-self-improvement.md).
 
-**Still open:** when embeddings earn their keep, whether memory ever syncs to a second machine, and what happens to a wake that came due while the laptop was asleep ([open question 24](reference/04-open-questions.md)). Memory across runs and wakes are M3; the persistence rule above is the part of it already enforced in the build.
+**Built, on 10 December 2026 (M3).** The prompt assembler (recent turns verbatim, a rolling summary, facts by relevance, under a character ceiling), the `facts` table with FTS5 and the rendered knowledge files, `memory.remember` / `memory.forget` / `memory.search`, the `wakes` table with `wake.create` / `wake.list` / `wake.cancel`, and the runner's clock (`eva wakes`, `eva wakes run`, `eva daemon`). What each of the M3 acceptance lines can and cannot claim yet is in [VERIFICATION.md](VERIFICATION.md) rows B13 to B20; the summary text itself has only been produced by the stub model so far.
+
+**Still open:** when embeddings earn their keep, whether memory ever syncs to a second machine, and what a wake should do when the laptop was asleep for a week rather than an hour ([open question 24](reference/04-open-questions.md)). Cancelling a wake from the phone needs M2, and today it is the terminal.
 
 Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
 

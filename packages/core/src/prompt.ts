@@ -23,3 +23,16 @@ export const CHILD_PROMPT = [
   "You cannot spawn another agent. Your tools are narrowed to the job on purpose.",
   "Finish with the result itself: what you found or did, and anything the parent needs to act on. No preamble.",
 ].join("\n");
+
+/**
+ * The summariser's brief. It is asked for the shape of the conversation rather
+ * than a transcript: what was decided, what was asked for, what is still open.
+ * Facts about him belong in the facts table, so it is told not to hoard them.
+ */
+export const SUMMARY_PROMPT = [
+  "You are compacting the earlier part of a conversation between a user and his agent, eva.",
+  "Write at most 120 words, in the third person, covering: what he asked for, what was decided or done, what is still open, and any preference he stated in his own words.",
+  "Keep names, paths, numbers and dates exactly as written. Drop small talk and anything already superseded.",
+  "Do not invent anything that is not in the transcript, and do not add advice.",
+  "Output the summary only, with no heading and no preamble.",
+].join("\n");

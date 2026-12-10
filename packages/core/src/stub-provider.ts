@@ -8,6 +8,8 @@
  *  - a prompt containing "write file" calls fs.write once;
  *  - a prompt starting with "run " calls shell.exec with that command;
  *  - a prompt starting with "spawn job:" calls agent.spawn with the rest as the job;
+ *  - a prompt starting with "remember " calls memory.remember with the rest as a fact;
+ *  - a prompt starting with "remind me " calls wake.create for one hour from now;
  *  - a prompt starting with "echo " answers with the rest, verbatim, which is
  *    how a large child result gets tested without a provider;
  *  - anything else is answered with text that echoes the question.
@@ -82,7 +84,20 @@ export function createStubModel(modelId = "echo", script: StubScript[] = []) {
                 ? { name: "fs.write", input: { path: "notes/stub.md", content: "# written by the stub\n" } }
                 : /^run /i.test(promptText.trim())
                   ? { name: "shell.exec", input: { argv: promptText.trim().slice(4).split(/\s+/) } }
-                  : undefined);
+                  : /^remember /i.test(promptText.trim()) && !promptText.includes("\n")
+                    ? {
+                        name: "memory.remember",
+                        input: { text: promptText.trim().slice("remember ".length).trim(), kind: "preference" },
+                      }
+                    : /^remind me /i.test(promptText.trim()) && !promptText.includes("\n")
+                      ? {
+                          name: "wake.create",
+                          input: {
+                            prompt: promptText.trim().slice("remind me ".length).trim(),
+                            at: new Date(Date.now() + 3_600_000).toISOString(),
+                          },
+                        }
+                      : undefined);
 
       if (wanted) {
         chunks.push({

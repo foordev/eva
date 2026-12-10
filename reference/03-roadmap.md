@@ -139,6 +139,19 @@ Done when:
 - A wake that came due while the laptop was asleep is delivered once, late, with the delay stated, not silently dropped and not fired twice.
 - Pending wakes are visible in `eva status` and cancellable from the phone.
 
+**Built on 10 December 2026**, with the verdict on each line above kept separate from the fact that the code exists ([VERIFICATION.md](../VERIFICATION.md) rows B13 to B20):
+
+| What the line asks for | State |
+| --- | --- |
+| Remembers a preference stated days ago | The mechanism is proven: a fact written on one turn is retrieved into the prompt on a later one by relevance, and survives a restart because it is a row. "Days ago" has not been run, and the retrieval is FTS5 with prefix matching, which will feel dumb before long |
+| A long conversation costs what a short one does | The prompt is bounded by construction, and a test asserts the ceiling holds and the oldest turns are the ones dropped. The token and latency comparison against a real provider has not been run |
+| "Forget that" removes it | Proven: the row goes, and the full-text index with it, so it is not retrieved again |
+| Fires on time with the runner restarted in between | Proven for the parts that are code: the wake is a row, it survives a restart, and a due wake fires once and lands as a run. The twenty-minute wall-clock wait has not been run; the fire path was exercised by moving a wake's due time into the past |
+| Late, once, with the delay stated | Proven by hand and in a test: a wake 45 minutes overdue fired once, the prompt said it was late and by how much, and a second tick found nothing |
+| Visible in `eva status`, cancellable from the phone | `eva status` shows the count and the next fire, `eva wakes` lists them and `eva wakes cancel <id>` cancels. From the phone needs M2, which is not built |
+
+What this milestone does not cover, stated rather than implied: the summary text has only ever been produced by the stub model, so its quality is an open question; retrieval is keyword search, not embeddings; and there is no automatic capture of facts, only a tool the model chooses to call. A conversation that never calls `memory.remember` teaches eva nothing, which is a design choice worth revisiting once a real model is in the loop.
+
 ## M4 - Voice and the local UI
 
 Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (a state-driven orb, wake line by name, personality fragment), speech in and out, push to talk with barge-in, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [05-presence.md](05-presence.md), [01-architecture.md](01-architecture.md#the-local-page-and-the-state-stream), [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#approvals-on-the-local-page).

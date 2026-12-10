@@ -151,3 +151,32 @@ describe("the order of precedence", () => {
     expect(verdict.decision).toBe("auto");
   });
 });
+
+describe("memory and wakes", () => {
+  test("keeping a new fact is free; correcting one and forgetting one are not", () => {
+    expect(evaluate("memory.remember", { text: "prefers short answers" }, keyboard).decision).toBe("auto");
+    expect(evaluate("memory.remember", { text: "prefers short answers" }, remote).decision).toBe("auto");
+
+    const rewrite = evaluate("memory.remember", { id: "fact_1", text: "prefers long answers" }, keyboard);
+    expect(rewrite.tier).toBe("medium");
+    expect(evaluate("memory.remember", { id: "fact_1", text: "prefers long answers" }, remote).decision).toBe("ask");
+
+    // Deleting what was said is the one memory action that always asks.
+    const forget = evaluate("memory.forget", { match: "answers" }, keyboard);
+    expect(forget.tier).toBe("high");
+    expect(forget.decision).toBe("ask");
+    expect(evaluate("memory.forget", { id: "fact_1" }, remote).decision).toBe("ask");
+  });
+
+  test("searching memory is a read", () => {
+    expect(evaluate("memory.search", { query: "answers" }, remote).decision).toBe("auto");
+  });
+
+  test("scheduling and cancelling unattended work asks from a remote channel", () => {
+    const create = evaluate("wake.create", { prompt: "check the build", at: "2026-12-11T09:00:00Z" }, keyboard);
+    expect(create.tier).toBe("medium");
+    expect(evaluate("wake.create", { prompt: "check", at: "2026-12-11T09:00:00Z" }, remote).decision).toBe("ask");
+    expect(evaluate("wake.cancel", { id: "wake_1" }, remote).decision).toBe("ask");
+    expect(evaluate("wake.list", {}, remote).decision).toBe("auto");
+  });
+});

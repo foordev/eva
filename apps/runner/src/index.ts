@@ -18,10 +18,21 @@
 import { mkdirSync } from "node:fs";
 import { createInterface, type Interface } from "node:readline/promises";
 import { ConfigError, describeProviders, egressHosts, expandHome, loadConfig, type EvaConfig } from "@eva/config";
-import { ask, createSpawnHandler, type ApprovalRequest, type Approver } from "@eva/core";
 import {
+  ask,
+  createSpawnHandler,
+  fireDueWakes,
+  wakePrompt,
+  type ApprovalRequest,
+  type Approver,
+} from "@eva/core";
+import {
+  cancelWake,
+  countFacts,
   openDatabase,
+  pendingWakes,
   recordSecretChange,
+  recoverInterruptedWakes,
   recoverInterruptedRuns,
   runsSummary,
   secretsLog,
@@ -74,6 +85,10 @@ function help(): void {
   eva secret rm NAME       delete one
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
   eva secrets              who changed which secret, and from where
+  eva wakes                the wakes still pending, and when they fire next
+  eva wakes cancel <id>    cancel one
+  eva wakes run            fire whatever is due now, once, and exit
+  eva daemon               stay up and fire wakes as they come due
 
 Flags
   --stub         use the stub provider in the config (no API key, no network)
@@ -156,6 +171,16 @@ function sampleInput(tool: string): Record<string, unknown> {
       return { argv: ["git", "status", "--short"] };
     case "agent.spawn":
       return { job: "summarise every markdown file in docs/" };
+    case "memory.remember":
+      return { text: "prefers short answers", kind: "preference" };
+    case "memory.search":
+      return { query: "answers" };
+    case "memory.forget":
+      return { match: "short answers" };
+    case "wake.create":
+      return { prompt: "check the build", at: new Date(Date.now() + 3_600_000).toISOString() };
+    case "wake.cancel":
+      return { id: "wake_..." };
     default:
       return {};
   }
@@ -183,10 +208,20 @@ async function main(): Promise<number> {
   // Nothing critical lives only in memory, so a hard stop is repaired here
   // rather than by a shutdown hook that a dead battery never runs.
   const interrupted = recoverInterruptedRuns(db);
+  const stuckWakes = recoverInterruptedWakes(db);
   if (interrupted > 0 && (command === "status" || command === "chat")) {
     console.log(`note: ${interrupted} run(s) were interrupted when the process stopped, and are now closed as errors`);
   }
+  if (stuckWakes > 0 && (command === "status" || command === "wakes" || command === "daemon")) {
+    console.log(`note: ${stuckWakes} wake(s) were mid-fire when the process stopped; see eva wakes for what happened`);
+  }
   const policy = buildPolicy(config, flags);
+
+  // Before any command that may call a model, so a stub run never needs a key.
+  if (flags.stub) {
+    config.roles.chat = { model: "stub/echo", fallback: [] };
+    config.roles.worker = { model: "stub/echo", fallback: [] };
+  }
 
   if (command === "secret") {
     const [action, name] = rest;
@@ -322,6 +357,17 @@ async function main(): Promise<number> {
     console.log(`approvals  medium at keyboard: ${policy.mediumAtKeyboard}`);
     console.log(`shell      ${config.shell.allowlist.join(" ")}`);
     console.log(`secrets    ${store.where()}`);
+    const wakes = pendingWakes(db);
+    const nextWake = wakes
+      .map((wake) => wake.next_due_at)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0];
+    console.log(
+      `memory     ${countFacts(db)} facts, knowledge in ${expandHome(config.memory.knowledgeDir)}`,
+    );
+    console.log(
+      `wakes      ${wakes.length} pending${nextWake ? `, next ${nextWake}` : ""}${wakes.length ? " (eva wakes)" : ""}`,
+    );
     const providers = describeProviders(config, store);
     console.log(`providers  ${providers.length === 0 ? "none configured" : ""}`);
     for (const line of providers) console.log(`  ${line}`);
@@ -335,14 +381,103 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (command === "wakes" || command === "daemon") {
+    const [action, wakeId] = rest;
+
+    if (action === "cancel") {
+      if (!wakeId) {
+        console.error("eva wakes cancel needs an id; eva wakes lists them");
+        return 2;
+      }
+      const cancelled = cancelWake(db, wakeId);
+      console.log(cancelled ? `cancelled ${wakeId}` : `no pending wake with id ${wakeId}`);
+      return cancelled ? 0 : 1;
+    }
+
+    if (action === undefined) {
+      const rows = pendingWakes(db);
+      if (flags.json) {
+        console.log(JSON.stringify(rows, null, 2));
+        return 0;
+      }
+      if (rows.length === 0) {
+        console.log("no pending wakes");
+        return 0;
+      }
+      for (const wake of rows) {
+        const every = wake.interval_minutes ? ` every ${wake.interval_minutes}m` : "";
+        console.log(`${wake.id}  ${wake.kind}${every}  due ${wake.next_due_at}`);
+        console.log(`  ${wake.prompt.replace(/\s+/g, " ").slice(0, 120)}`);
+      }
+      return 0;
+    }
+
+    if (action !== "run" && command !== "daemon") {
+      console.error(`unknown action "${action}"; try eva wakes, eva wakes cancel <id>, eva wakes run`);
+      return 2;
+    }
+
+    // A wake fires through the same ask() as anything he types: same tools, same
+    // tiers, same approval card. Nothing about it being scheduled lowers a bar.
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal: Boolean(process.stdin.isTTY),
+    });
+    const lines = new LineQueue(rl);
+    const approve = terminalApprover(lines);
+    const spawn = createSpawnHandler({ config, db, approve, policy, secrets: store });
+
+    const tick = async () => {
+      const outcomes = await fireDueWakes(
+        db,
+        async (wake, info) => {
+          const prompt = wakePrompt(wake, info.lateBySeconds, config);
+          console.log(`\n  [wake ${wake.id} firing${info.lateBySeconds > config.wakes.lateGraceSeconds ? `, ${Math.round(info.lateBySeconds / 60)}m late` : ""}]`);
+          const result = await ask(
+            {
+              config,
+              db,
+              approve,
+              policy,
+              secrets: store,
+              spawn,
+              channel: "cli",
+              ...(wake.conversation_id ? { conversationId: wake.conversation_id } : {}),
+              onText: (delta) => process.stdout.write(delta),
+            },
+            prompt,
+          );
+          process.stdout.write("\n");
+          return { runId: result.runId };
+        },
+        { limit: 5 },
+      );
+      for (const outcome of outcomes) {
+        if (outcome.error) console.log(`  [wake ${outcome.wake.id} failed: ${outcome.error}]`);
+      }
+      return outcomes.length;
+    };
+
+    try {
+      if (command === "daemon") {
+        console.log(`eva daemon - ticking every ${config.wakes.tickSeconds}s - ctrl-c to stop`);
+        for (;;) {
+          await tick();
+          await Bun.sleep(config.wakes.tickSeconds * 1000);
+        }
+      }
+      const fired = await tick();
+      if (fired === 0) console.log("nothing due");
+      return 0;
+    } finally {
+      rl.close();
+    }
+  }
+
   if (command !== "chat") {
     console.error(`unknown command "${command}". Try: eva --help`);
     return 2;
-  }
-
-  if (flags.stub) {
-    config.roles.chat = { model: "stub/echo", fallback: [] };
-    config.roles.worker = { model: "stub/echo", fallback: [] };
   }
 
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) });

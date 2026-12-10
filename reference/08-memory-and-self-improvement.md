@@ -4,6 +4,11 @@ Three things that are easy to promise and easy to fake: that it remembers, that
 it remembers when the machine dies, and that it gets better without becoming
 something I cannot control. This is what each one means in the build.
 
+Sections 1 and 2 are built, on 10 December 2026, and the tests that hold them are
+named in [VERIFICATION.md](../VERIFICATION.md) rows B10 and B13 to B19. Section 3
+is design: the leash is written down and nothing in the build crosses it yet,
+because eva cannot edit its own source at all.
+
 ## 1. Write as it goes, never at the end
 
 **The rule: nothing critical is held only in memory.** There is no shutdown hook,

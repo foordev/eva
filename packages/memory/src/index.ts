@@ -75,6 +75,43 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, created_at);
   CREATE INDEX IF NOT EXISTS tool_calls_run ON tool_calls(run_id);
+  CREATE TABLE IF NOT EXISTS facts (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    source TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+  );
+  CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(text, kind, content='facts', content_rowid='rowid');
+  CREATE TRIGGER IF NOT EXISTS facts_ai AFTER INSERT ON facts BEGIN
+    INSERT INTO facts_fts(rowid, text, kind) VALUES (new.rowid, new.text, new.kind);
+  END;
+  CREATE TRIGGER IF NOT EXISTS facts_ad AFTER DELETE ON facts BEGIN
+    INSERT INTO facts_fts(facts_fts, rowid, text, kind) VALUES ('delete', old.rowid, old.text, old.kind);
+  END;
+  CREATE TRIGGER IF NOT EXISTS facts_au AFTER UPDATE ON facts BEGIN
+    INSERT INTO facts_fts(facts_fts, rowid, text, kind) VALUES ('delete', old.rowid, old.text, old.kind);
+    INSERT INTO facts_fts(rowid, text, kind) VALUES (new.rowid, new.text, new.kind);
+  END;
+  CREATE TABLE IF NOT EXISTS wakes (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    due_at TEXT,
+    interval_minutes INTEGER,
+    condition TEXT,
+    conversation_id TEXT,
+    channel TEXT NOT NULL DEFAULT 'cli',
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    next_due_at TEXT,
+    fired_at TEXT,
+    run_id TEXT,
+    late_by_seconds INTEGER,
+    note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS wakes_due ON wakes(status, next_due_at);
   `,
 ];
 
@@ -107,6 +144,9 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
   { table: "runs", column: "job_hash", ddl: "job_hash TEXT" },
   // What the run cost, from the prices in config. Sums to a day and a job.
   { table: "runs", column: "cost_usd", ddl: "cost_usd REAL" },
+  // The rolling summary of a conversation, and the rowid it covers up to.
+  { table: "conversations", column: "summary", ddl: "summary TEXT" },
+  { table: "conversations", column: "summary_upto", ddl: "summary_upto INTEGER NOT NULL DEFAULT 0" },
 ];
 
 export function migrate(db: EvaDatabase): void {
@@ -445,3 +485,107 @@ export function runWithChildren(db: EvaDatabase, runId: string) {
     started_at: string;
   }>;
 }
+
+/** The last `limit` messages of a conversation, oldest first. */
+export function recentMessageRows(
+  db: EvaDatabase,
+  conversationId: string,
+  limit: number,
+): Array<{ rowid: number; role: string; content: string; created_at: string }> {
+  const rows = db
+    .query(
+      "SELECT rowid, role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY rowid DESC LIMIT ?",
+    )
+    .all(conversationId, limit) as Array<{
+    rowid: number;
+    role: string;
+    content: string;
+    created_at: string;
+  }>;
+  return rows.reverse();
+}
+
+/** Messages after a rowid, oldest first: the ones a summary has not covered yet. */
+export function messageRowsAfter(
+  db: EvaDatabase,
+  conversationId: string,
+  afterRowid: number,
+  limit: number,
+): Array<{ rowid: number; role: string; content: string }> {
+  return db
+    .query(
+      "SELECT rowid, role, content FROM messages WHERE conversation_id = ? AND rowid > ? ORDER BY rowid LIMIT ?",
+    )
+    .all(conversationId, afterRowid, limit) as Array<{
+    rowid: number;
+    role: string;
+    content: string;
+  }>;
+}
+
+export function countMessages(db: EvaDatabase, conversationId: string): number {
+  return (
+    db.query("SELECT count(*) AS n FROM messages WHERE conversation_id = ?").get(conversationId) as {
+      n: number;
+    }
+  ).n;
+}
+
+export function getConversationSummary(
+  db: EvaDatabase,
+  conversationId: string,
+): { summary: string; upto: number } {
+  const row = db
+    .query("SELECT summary, summary_upto FROM conversations WHERE id = ?")
+    .get(conversationId) as { summary: string | null; summary_upto: number } | null;
+  return { summary: row?.summary ?? "", upto: row?.summary_upto ?? 0 };
+}
+
+export function setConversationSummary(
+  db: EvaDatabase,
+  conversationId: string,
+  summary: string,
+  upto: number,
+): void {
+  db.query("UPDATE conversations SET summary = ?, summary_upto = ? WHERE id = ?").run(
+    summary,
+    upto,
+    conversationId,
+  );
+}
+
+export {
+  FACT_KINDS,
+  countFacts,
+  forgetFact,
+  forgetMatching,
+  listFacts,
+  recentFacts,
+  rememberFact,
+  searchFacts,
+  type Fact,
+  type FactKind,
+  getFact,
+  updateFact,
+} from "./facts";
+export { renderKnowledge } from "./knowledge";
+export {
+  WAKE_KINDS,
+  cancelWake,
+  claimWake,
+  completeWake,
+  createWake,
+  dueWakes,
+  failWake,
+  getWake,
+  latenessSeconds,
+  listWakes,
+  nextSlot,
+  pendingWakes,
+  recoverInterruptedWakes,
+  rescheduleWake,
+  type NewWake,
+  type Wake,
+  type WakeKind,
+  type WakeStatus,
+} from "./wakes";

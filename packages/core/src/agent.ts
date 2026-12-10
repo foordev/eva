@@ -21,9 +21,18 @@ import {
 } from "@eva/memory";
 import type { SecretStore } from "@eva/secrets";
 import type { PolicyContext } from "@eva/tools";
+import { assembleContext } from "./context";
+import { memoryHandlers } from "./handlers";
 import { resolveModel, type ModelOptions } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
-import { createHostTools, type Approver, type AuditEntry, type SpawnHandler } from "./tools-bridge";
+import { maybeSummarise } from "./summarise";
+import {
+  createHostTools,
+  type Approver,
+  type AuditEntry,
+  type SpawnHandler,
+  type ToolHandler,
+} from "./tools-bridge";
 
 /** Where a run sits in the tree. A top-level run has no parent and depth 0. */
 export type RunJob = {
@@ -76,6 +85,13 @@ export type AskOptions = {
   maxSteps?: number;
   /** The lineage hash of this run's job, so a repeat inside a job is a cycle. */
   jobHash?: string;
+  /**
+   * Off for a run that must not carry the conversation: a child gets its job and
+   * nothing else, and a wake carries its own prompt. Default on.
+   */
+  memory?: boolean;
+  /** Executors for runner-side tools, when the caller has its own. */
+  handlers?: Record<string, ToolHandler>;
 };
 
 export type AgentEvent =
@@ -142,6 +158,21 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
   const maxSteps = options.maxSteps ?? config.loop.maxSteps;
   let lastError: Error | undefined;
 
+  // What this turn sees. Assembled once, before the provider loop, so a fallback
+  // provider gets exactly the same prompt as the one that failed.
+  const context =
+    options.memory === false
+      ? undefined
+      : assembleContext(db, config, { conversationId, prompt });
+  const systemPrompt = [
+    options.system ?? SYSTEM_PROMPT,
+    ...(context?.memoryBlock ? [context.memoryBlock] : []),
+  ].join("\n\n");
+  const handlers: Record<string, ToolHandler> = {
+    ...memoryHandlers({ db, config, conversationId }),
+    ...options.handlers,
+  };
+
   for (const [index, ref] of chain.entries()) {
     const next = chain[index + 1];
     const hostTools = createHostTools({
@@ -150,6 +181,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       timeoutMs: config.shell.timeoutMs,
       ...(options.tools ? { enabledTools: options.tools } : {}),
       ...(options.spawn ? { spawn: options.spawn } : {}),
+      handlers,
       origin: { runId, jobId: job.id, depth: job.depth, lineage: job.lineage },
       audit: (entry: AuditEntry) =>
         recordToolCall(db, {
@@ -183,8 +215,8 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       let streamError: Error | undefined;
       const result = streamText({
         model,
-        system: options.system ?? SYSTEM_PROMPT,
-        prompt,
+        system: systemPrompt,
+        ...(context ? { messages: context.messages } : { prompt }),
         tools: hostTools.tools,
         stopWhen: isStepCount(maxSteps),
         abortSignal: controller.signal,
@@ -261,6 +293,19 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
         stoppedBy,
         costUsd,
       });
+
+      // Fold the older part of the conversation into the summary once it has
+      // grown past the threshold. It runs after the answer, never before it, and
+      // a failure here costs a longer prompt next time rather than a lost turn.
+      if (options.memory !== false) {
+        void maybeSummarise({
+          db,
+          config,
+          conversationId,
+          ...(options.secrets ? { secrets: options.secrets } : {}),
+          ...(options.modelOptions ? { modelOptions: options.modelOptions } : {}),
+        }).catch(() => undefined);
+      }
 
       return { text, model: ref, runId, conversationId, steps, toolCalls, stoppedBy, tokens, costUsd };
     } catch (error) {

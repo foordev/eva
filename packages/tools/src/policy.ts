@@ -220,11 +220,58 @@ export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): 
         `Runs a sub-agent on "${String(input.job ?? "").slice(0, 80)}", which spends tokens.`,
       );
 
+    case "memory.remember":
+      // Low when it adds a row. Medium when it names an id, because that is a
+      // rewrite of something that already exists and the old text is evidence.
+      return input.id
+        ? decide("medium", ctx, "memory.rewrite", `Rewrites fact ${String(input.id)}, replacing what it said.`)
+        : decide("low", ctx, "memory.remember", "Keeps one short fact about him.");
+
+    case "memory.search":
+      return decide("low", ctx, "memory.search", "Reads back facts eva already kept.");
+
+    case "memory.forget":
+      // High, always. Deleting what was said is the one memory action that is
+      // hard to undo, so it is a card with the exact text on it every time.
+      return decide(
+        "high",
+        ctx,
+        "memory.forget",
+        input.id ? `Deletes fact ${String(input.id)} for good.` : `Deletes every fact matching "${String(input.match ?? "")}".`,
+      );
+
+    case "wake.create":
+      return decide(
+        "medium",
+        ctx,
+        "wake.create",
+        `Schedules "${String(input.prompt ?? "").slice(0, 60)}" to run later, on its own.`,
+      );
+
+    case "wake.list":
+      return decide("low", ctx, "wake.list", "Lists pending wakes.");
+
+    case "wake.cancel":
+      return decide("medium", ctx, "wake.cancel", `Cancels wake ${String(input.id)}.`);
+
     default:
       return deny("tool.unknown", `No tool named ${tool} is in the registry, so nothing may run it.`);
   }
 }
 
 /** Every tool the registry knows, for `eva tools` and for the tests. */
-export const KNOWN_TOOLS = ["fs.list", "fs.read", "fs.write", "system.info", "shell.exec", "agent.spawn"] as const;
+export const KNOWN_TOOLS = [
+  "fs.list",
+  "fs.read",
+  "fs.write",
+  "system.info",
+  "shell.exec",
+  "agent.spawn",
+  "memory.remember",
+  "memory.forget",
+  "memory.search",
+  "wake.create",
+  "wake.list",
+  "wake.cancel",
+] as const;
 export type KnownTool = (typeof KNOWN_TOOLS)[number];
