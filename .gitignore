@@ -1,0 +1,24 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+.next/
+.turbo/
+coverage/
+*.log
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# local runtime data
+.eva/
+*.db
+*.db-journal
+*.db-wal
+
+.DS_Store
+Thumbs.db
