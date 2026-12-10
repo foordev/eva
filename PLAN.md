@@ -1,0 +1,91 @@
+# eva - plan, version 0
+
+Seven decisions. Each one is what we decided, why in one line, and what is still open. The reasoning, the measurements and the tradeoffs live in `reference/`, and this file is the front door to them.
+
+Status: planning. No code yet, on purpose. Agreed 10 December 2026.
+
+## 1. Reach
+
+**Decided:** the laptop dials out to a small relay over an authenticated WebSocket. Nothing dials in. No ports opened, no dynamic DNS.
+
+**Why:** the machine sits behind a home router and an ISP I do not control, and outbound-only removes NAT, port forwarding and most of the attack surface in one decision.
+
+**Still open:** where the relay lives (my own small host, versus hosted WebSockets). The queue that holds a message while the laptop sleeps is set to 10 minutes and has not been tested against a real nap.
+
+Reference: [01-architecture](reference/01-architecture.md), [06-linux-runner](reference/06-linux-runner.md)
+
+## 2. Channel
+
+**Decided:** Telegram first, and a local page on 127.0.0.1 second. No mobile app.
+
+**Why:** a bot token and inline buttons put approvals on my phone this week, and a native app is a month of work that does not make the agent smarter.
+
+**Still open:** whether the local page starts read-only or ships as a full chat, and whether WhatsApp is ever worth the Business API.
+
+Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-architecture.md)
+
+## 3. Models
+
+**Decided:** any provider through the AI SDK, named by a `provider/model` string in config, with a fallback chain per role and a monthly cap that stops the agent.
+
+**Why:** models change monthly and the agent loop should not. One config line is the difference between being stuck on a vendor and swapping in an afternoon.
+
+**Still open:** which providers get wired first, and the cap number. Whether the cap is a hard stop or a warning is settled: hard stop.
+
+Reference: [01-architecture](reference/01-architecture.md)
+
+## 4. Approval
+
+**Decided:** one tier table for every action. Reads run free. Shell, writes outside the workspace, anything sent as me, anything that spends, and anything that deletes wait for a card. The card shows the literal command or the exact message. Deny beats ask beats auto, and nothing the model says can raise its own tier.
+
+**Why:** the model proposes and the policy engine decides, which is the only version of this I would leave running while I am out.
+
+**Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool.
+
+Reference: [02-security](reference/02-security.md)
+
+## 5. Integrations
+
+**Decided:** MCP, not a client per provider. A registry of provider-hosted servers, credentials in the OS keyring through libsecret, and the same tier table as everything else. Google Workspace first, on a personal-mode OAuth client that needs no app verification. Notion second. Slack out until I use it.
+
+**Why:** every provider now ships a server, so the work moves from writing clients to wiring auth and approvals, which is where the risk actually is.
+
+**Still open:** whether eva may ever send as me without a card, and whether third-party MCP servers are allowed at all. Both defaults are no.
+
+Reference: [07-integrations](reference/07-integrations.md)
+
+## 6. Memory
+
+**Decided:** local SQLite on the laptop. Recent turns verbatim, a rolling summary per conversation, a facts table with keyword search to start. Nothing about me leaves the machine except what a model call needs.
+
+**Why:** memory is the difference between an agent and a command line, and it is the most personal data in the system, so it stays on a disk I own.
+
+**Still open:** when embeddings earn their keep, and whether memory ever syncs to a second machine.
+
+Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
+
+## 7. On the laptop
+
+**Decided:** the runner is a systemd user unit, and the interface is the DMS launcher entry plus the local page it opens. No Electron, no separate tray app.
+
+**Why:** Bun everywhere and no second runtime, and on Hyprland the shell already owns the launcher, notifications and lock screen, so eva borrows them instead of rebuilding them.
+
+**Still open:** whether eva ever becomes a real DMS widget, and where the orb sits on the page.
+
+Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](reference/05-presence.md)
+
+## Not covered by these seven
+
+- **Voice and the orb.** Designed in [05-presence](reference/05-presence.md), not scheduled here.
+- **Screen and pointer control on Hyprland.** Designed with a full support matrix in [06-linux-runner](reference/06-linux-runner.md), scheduled at M4.5.
+- **Build order and acceptance tests.** [03-roadmap](reference/03-roadmap.md).
+- **Hardening.** Per-command sandbox, end to end encryption to the relay, budget enforcement. M5.
+- **Every open decision, with my default for each.** [04-open-questions](reference/04-open-questions.md).
+
+## Where these seven disagree with the deep docs
+
+Kept visible rather than smoothed over:
+
+- [04-open-questions](reference/04-open-questions.md) question 3 still says the web page arrives "in M2.5". The roadmap now uses M2.5 for integrations, so the page belongs to M4 with the local UI.
+- Section 4 says anything that spends waits for a card. No payment or purchase tool exists in the plan yet, so nothing can spend today.
+- [00-plan](reference/00-plan.md) still calls the first milestone set "v1" while the roadmap runs M0 through M5 plus M2.5 and M4.5. "v1" now means M0 to M3, and it is worth renaming once the plan stops moving.

@@ -1,34 +1,35 @@
 # eva
 
-A personal AI agent that runs on my laptop and answers from anywhere.
+A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **planning**. This repo holds the plan and the decisions behind it. No code yet, on purpose.
+Status: **planning**. Version 0 of the plan, agreed 10 December 2026. No code yet, on purpose.
 
-Runs on my laptop: **CachyOS** (Arch family), **Hyprland** with DankMaterialShell on Wayland, built with **Bun and TypeScript**. No Node shim, no Electron.
+## Start here
 
-Four things make eva different from a chat window:
+**[PLAN.md](PLAN.md)** - the seven decisions, one page: reach, channel, models, approval, integrations, memory, and what runs on the laptop.
 
-1. **Any model.** The model layer is config, not a commitment. One agent, swap the provider per task or per run: Anthropic, OpenAI, Google, OpenRouter, Groq, DeepSeek, xAI, a local Ollama, or a single Vercel AI Gateway key.
-2. **Real hands.** It reads and writes files, runs commands, takes screenshots and opens apps on the machine, inside a permission model I set and can revoke.
-3. **Reachable.** A message from my phone reaches the laptop at home, and the answer comes back the same way.
-4. **My accounts.** Gmail, Calendar, Drive, Docs, Sheets and Notion through their MCP servers, with the permissions I already have, and an approval before anything goes out as me.
+Everything below is the working out behind those seven.
 
-## Read in this order
+## Reference
 
 | File | What it covers |
 | --- | --- |
-| [docs/00-plan.md](docs/00-plan.md) | What eva is, what v1 does, what it deliberately does not do, and why the build order is what it is |
-| [docs/01-architecture.md](docs/01-architecture.md) | The moving parts, the runner/relay protocol, package layout, model routing |
-| [docs/02-security.md](docs/02-security.md) | Threat model, approval tiers, secrets, prompt injection, kill switch, audit trail |
-| [docs/03-roadmap.md](docs/03-roadmap.md) | Milestones with acceptance tests, in build order |
-| [docs/04-open-questions.md](docs/04-open-questions.md) | The decisions still open, each with the default I would pick |
-| [docs/05-presence.md](docs/05-presence.md) | The reference that kicked this off, what it shows, and the presence layer we build to beat it |
-| [docs/06-linux-runner.md](docs/06-linux-runner.md) | The CachyOS specifics: Bun, systemd, Hyprland input and capture, the three coordinate spaces, packaging |
-| [docs/07-integrations.md](docs/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring, how the tier table extends |
+| [reference/00-plan.md](reference/00-plan.md) | What eva is, v1 scope, non-goals, why the build order is what it is, effort and cost |
+| [reference/01-architecture.md](reference/01-architecture.md) | The moving parts, the runner/relay protocol, package layout, model routing, storage |
+| [reference/02-security.md](reference/02-security.md) | Threat model, approval tiers, secrets, prompt injection, kill switch, audit trail |
+| [reference/03-roadmap.md](reference/03-roadmap.md) | M0 to M5 with acceptance tests, including M2.5 integrations and M4.5 screen and input |
+| [reference/04-open-questions.md](reference/04-open-questions.md) | The decisions still open, each with the default I would pick |
+| [reference/05-presence.md](reference/05-presence.md) | The Kalmax reel as the reference, what it shows, and the presence layer we build to beat it |
+| [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |
+| [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
+
+## The stack, in one line
+
+CachyOS (Arch family), Hyprland with DankMaterialShell on Wayland, Bun and TypeScript, Vercel AI SDK for models, MCP for accounts, SQLite for memory. No Node shim, no Electron.
 
 ## Ground rules
 
-1. **No secrets in the repo.** Keys live in `.env` locally, and in the kernel keyring or a `0600` file under `~/.config/eva` once the runner is installed. `.env.example` lists names only.
-2. **No shell the agent cannot be stopped from.** Every dangerous call is either inside an allowlist or waits for an explicit approval. Deny beats ask beats auto.
+1. **No secrets in the repo.** Keys live in `.env` for development and in the OS keyring once installed. `.env.example` lists names only.
+2. **No shell the agent cannot be stopped from.** Every dangerous call is inside an allowlist or waits for an approval. Deny beats ask beats auto.
 3. **Local-first.** Memory, transcripts and machine access stay on the laptop. The relay carries messages in flight and keeps nothing.
 4. **The model proposes, the policy engine decides.** Nothing the model says can raise its own permissions.
