@@ -34,6 +34,7 @@ Done when:
 - Killing the relay connection mid-run produces a clear error on the phone, not a hang.
 - The laptop asleep shows "device offline, queued" and delivers the answer when it wakes inside the queue TTL.
 - `systemctl --user status eva-runner` shows the unit healthy, `journalctl --user -u eva-runner` holds the run log, and `systemctl --user stop eva-runner` closes the relay socket instead of leaving a zombie session behind.
+- The unit starts inside the session: it can call `hyprctl`, and when `HYPRLAND_INSTANCE_SIGNATURE` is missing it says so instead of failing mysteriously.
 
 ## M3 - Memory
 
@@ -55,15 +56,15 @@ Done when:
 - The orb shows the real state: it is visibly different while a tool is running and while a job waits for approval, and it never shows "thinking" when the runner is offline.
 - The first line of a new session greets me by name and reflects what we last worked on, without repeating itself two sessions in a row.
 
-## M4.5 - Screen and input, on Wayland
+## M4.5 - Screen and input, on Hyprland
 
-Scope: `screen.capture`, `window.list`, `window.activate`, `input.type`, `input.key`, `pointer.move`, `pointer.click`, with the backends and the support matrix in [06-linux-runner.md](06-linux-runner.md).
+Scope: `screen.capture`, `window.list`, `window.activate`, `input.type`, `input.key`, `pointer.move`, `pointer.click`, `pointer.scroll`, all through the compositor's own protocols (`hyprctl` dispatchers, wlrctl, grim) with no uinput privilege. Support matrix in [06-linux-runner.md](06-linux-runner.md).
 
 Done when:
 - A screenshot comes back at the right scale: capture at device pixels, report logical pixels, and a crop lands on the intended window on a scaled display.
 - `window.activate` sets the active window and reads it back to confirm before anything types into it.
-- Typing works on the Plasma Wayland session through kwtype when it is installed, and the refusal when it is not names the package to install instead of failing quietly.
-- Pointer moves are chunked and corrected: a target lands within 1px, with the cursor read back from KWin between passes.
+- Typing works through wtype and key combos through `hl.dsp.send_shortcut`, neither needing any standing privilege, and the refusal when a package is missing names what to install.
+- A click lands where it was asked: absolute positioning through `hl.dsp.cursor.move`, buttons through wlrctl, verified by reading `hyprctl cursorpos` back, on a scaled display and on two monitors.
 - Everything in this milestone refuses to act while the session is locked, and says why.
 
 ## M5 - Hardening

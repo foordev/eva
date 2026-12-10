@@ -1,30 +1,32 @@
-# The Linux runner (CachyOS)
+# The Linux runner (CachyOS, Hyprland)
 
-The laptop runs CachyOS: Arch family, KDE Plasma 6, Wayland session, PipeWire, systemd. This file is the part of the plan that is specific to that machine, because the machine is where the plan meets reality.
+The laptop runs CachyOS: Arch family, Hyprland as the compositor, DankMaterialShell on top of it, PipeWire, systemd. This file is the part of the plan that is specific to that machine.
+
+Hyprland has no X11 session. That deletes half of the previous version of this file: no KWin, no spectacle, no kwtype, no X11 fallback. What replaces it is better, because a wlroots compositor implements the input protocols directly.
 
 ## Runtime
 
 - **Bun only.** `bun install`, `bun.lock` committed, Bun workspaces in the root `package.json`, `bun test`, `bun run --filter` across packages.
-- **One binary.** `bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner` produces a single executable, so the machine does not need Bun installed to run it, only to build it.
-- **PTY without native modules.** `Bun.spawn(cmd, { terminal: { cols, rows } })` and the `Bun.Terminal` API give a real pseudo-terminal. That is what `node-pty` exists for on Node, and here it would mean `node-gyp`, a compiler and a rebuild on every Bun upgrade. Not needed.
+- **One binary.** `bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner` produces a single executable, so the machine needs Bun to build it, not to run it.
+- **PTY without native modules.** `Bun.spawn(cmd, { terminal: { cols, rows } })` and `Bun.Terminal` give a real pseudo-terminal. That is what `node-pty` exists for on Node, and here it would mean `node-gyp`, a compiler and a rebuild on every Bun upgrade.
 - **The AI SDK runs on Bun**, and the SDK lists Bun among its supported package managers. Two known gaps, both handled in our own code rather than a shim:
   - the SDK's DNS-pinned fetch transport is Node-only, so URL fetching goes through our `http.fetch` tool with its allowlist and post-resolution checks;
   - fetch errors under Bun were not classified as retryable by the SDK, so retry and provider fallback live in our wrapper.
 
 ## Packages
 
-System, from pacman: `spectacle` (screenshots), `wl-clipboard`, `libnotify`, `xdg-desktop-portal-kde`, `pipewire`, `piper` (local voice, optional).
+System, from pacman: `hyprland`, `grim`, `slurp`, `wl-clipboard`, `libnotify`, `jq` (for `hyprctl -j`), `xdg-desktop-portal-hyprland`, `pipewire`, `piper` (local voice, optional), and DankMaterialShell per its own install instructions.
 
-From the AUR: `kwtype-git` (typing on Plasma Wayland), `dotool` (synthetic input through uinput, optional), `ydotool` (alternative to dotool).
+From the AUR: `wlrctl` (pointer buttons and scrolling through wlr-virtual-pointer), `wtype` (typing through virtual-keyboard), optionally `ydotool` or `dotool` if the uinput route is ever wanted.
 
-Nothing in this list is required for M0 to M3. It is the M4.5 surface.
+Nothing in this list is needed for M0 to M3. It is the M4.5 surface.
 
 ## The systemd unit
 
 ```ini
 [Unit]
 Description=eva runner
-After=network-online.target
+After=network-online.target graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
@@ -48,71 +50,110 @@ WantedBy=default.target
 
 Notes that matter in practice:
 
-- The unit needs the session environment: `WAYLAND_DISPLAY`, `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS`. Plasma normally imports these into the user manager. If the input and screenshot tools start failing with "cannot connect", that is the first thing to check, and `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS` is the fix.
+- **The unit has to live inside the session.** `hyprctl` finds Hyprland through `HYPRLAND_INSTANCE_SIGNATURE`, which only processes in the session have, and the same is true for `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. If the session is started through a session manager that exports its environment to the systemd user manager, this is already done. If not, `systemctl --user import-environment HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS` from an `exec-once` is the fix, and the runner should fail loudly with "no Hyprland instance in the environment" rather than half working.
+- **`graphical-session.target` may not exist** on a plain Hyprland session. If it does not, start the unit from `exec-once` instead of `WantedBy`, and keep `PartOf` out.
 - `MemoryDenyWriteExecute` stays off. The JS engine needs writable and executable pages, and turning it on breaks the runner in a way that looks like a random crash.
-- `loginctl enable-linger` would start it before login. Off in v1: a runner with a shell that starts before anyone logs in is a different threat model, and the machine is a desktop, not a server.
-- `ProtectHome=read-only` with `ReadWritePaths` for the workspace is the systemd-level version of the path rule the policy engine already enforces. Two locks on the same door, on purpose.
+- `loginctl enable-linger` would start it before login. Off in v1: a shell that starts before anyone logs in is a different threat model, and this is a desktop.
+- `ProtectHome=read-only` plus `ReadWritePaths` for the workspace is the systemd-level version of the path rule the policy engine already enforces.
 
-## What the session actually gives you
+## What the compositor gives you
 
-| Task | Wayland (Plasma 6, default) | X11 (separate install) |
+Hyprland ships the protocols that used to be the hard part. In its own tree: `virtual-keyboard-unstable-v1`, `wlr-virtual-pointer-unstable-v1`, `wlr-screencopy-unstable-v1`, `wlr-foreign-toplevel-management-unstable-v1`, `wlr-data-control-unstable-v1`, `wlr-layer-shell-unstable-v1`, `wlr-output-management-unstable-v1`.
+
+The consequence: **input injection is a compositor feature here, not a kernel privilege.** No `/dev/uinput`, no udev rule, no group membership, nothing standing to revoke.
+
+| Capability | Mechanism | Privilege |
 | --- | --- | --- |
-| Screenshot | `spectacle -b -n -f`, or the ScreenCast portal over PipeWire | `spectacle`, `maim`, `import` |
-| Window list, activate | KWin scripting over D-Bus (`org.kde.KWin /Scripting`), or `kdotool` | `wmctrl`, `xdotool` |
-| Type text | `kwtype` (KDE fake-input protocol), else `ydotool`/`dotool` through uinput | `xdotool type` |
-| Key combos | `kwtype`, layout-limited | `xdotool key` |
-| Pointer | `ydotool`/`dotool` through uinput, relative only on KWin | `xdotool mousemove` absolute |
-| Clipboard | `wl-copy` / `wl-paste` | `xclip` |
-| Notifications | `notify-send` | `notify-send` |
-| Audio | PipeWire: `pw-record`, `pw-play`, `wpctl` | same |
+| Screenshot, whole layout | `grim` (wlr-screencopy) | none |
+| Screenshot, one monitor | `grim -o <output>` | none |
+| Screenshot, region | `grim -g "x,y wxh"` in layout units, or `slurp` to pick | none |
+| Window list | `hyprctl -j clients` (title, class, pid, workspace, at, size) | none |
+| Active window | `hyprctl -j activewindow` | none |
+| Focus a window | `hyprctl dispatch` with `hl.dsp.focus({ window = ... })` | none |
+| Close or kill a window | `hl.dsp.window.close()`, `hl.dsp.window.kill()` | none |
+| Cursor position, absolute | `hl.dsp.cursor.move({ x = ..., y = ... })` | none |
+| Cursor position, read | `hyprctl cursorpos` | none |
+| Click, scroll | `wlrctl pointer click`, `wlrctl pointer scroll` (wlr-virtual-pointer) | none |
+| Typing | `wtype` (virtual keyboard), or `wlrctl keyboard type` | none |
+| Key combos and shortcuts | `hl.dsp.send_shortcut({ window, mods, key })` | none |
+| Clipboard | `wl-copy` / `wl-paste` | none |
+| Notifications | `notify-send`, rendered by DankMaterialShell | none |
+| Audio | PipeWire, or `dms ipc call audio ...` for the same OSD a keypress shows | none |
+| Drag | not in v1: wlrctl has no drag, Hyprland's drag is a mouse-bind concept | refused |
 
-## What does not work on Wayland, and why
+Two honest caveats on typing:
 
-- **`xdotool` is dead on Wayland.** It injects through the X11 XTEST extension, which a Wayland compositor ignores for native windows. It can still reach XWayland windows, which makes it worse than useless: it half works.
-- **`wtype` does not apply.** It needs the `zwp_virtual_keyboard_v1` protocol, which KDE and GNOME do not implement. kwtype exists because of exactly this gap.
-- **`ydotool --absolute` does not position the pointer on KWin.** It exits 0 and the pointer stays in the top-left corner. Known upstream bug (ydotool issue #250), still open. Relative movement works.
-- **Relative movement is not linear.** Measured on CachyOS with Plasma 6.7 at 1.5x scaling: one event of 100 to 200px moves 1:1, 300px moves about 1.14x, and the first event after an idle pause moves up to 1.83x because pointer acceleration kicks in. So: cap each event at 180px, then read the real cursor position back from KWin and correct. Four targets including all four corners landed within 0 to 1px that way.
-- **A locked session still lists windows and still accepts relative pointer movement.** Automation that does not check the lock state looks like it works and does nothing. Every input tool gates on the lock state first.
-- **Coordinates come in two spaces.** `spectacle -b -n -f` returns device pixels, KWin reports logical pixels, and an XWayland app may report device pixels of its own. On a 1.5x display that is a click that looks 1.5x off rather than a miss.
+- `wtype` types through the virtual keyboard using its own keymap. On a layout that is not plain US, text can come out as the wrong characters, and the fix is passing the right keymap rather than adding sleeps. Verify on the real machine before promising it.
+- `wtype` sends keys to the focused client. It does not reliably trigger compositor keybinds. Key combos go through `send_shortcut`, which targets a window on purpose, so the two paths stay separate.
+
+## The three coordinate spaces, and why this is now the hard part
+
+Hyprland reports different things in different units, and mixing them is how an agent clicks 1.5x off:
+
+| Space | Who reports it | Example at 1920x1080, scale 1.25 |
+| --- | --- | --- |
+| Monitor device pixels | `hyprctl -j monitors` (`width`, `height`) | 1920 x 1080 |
+| Layout units | `hyprctl -j clients` (`at`, `size`), `hyprctl cursorpos`, `grim -g` | 1536 x 864 |
+| Screenshot pixels | whatever we send the model | 1280 x 720 if we downscale by 2/3 |
+
+Rules the runner has to hold:
+
+- **The screenshot is the coordinate system.** The model returns coordinates in the image it saw, so the image we send defines the space, and conversion happens at the edge: screenshot to layout before any `hyprctl` call, layout to screenshot after any read.
+- **Cap the image ourselves.** Providers silently shrink images over roughly 1.15 megapixels or 1568px on the long edge, and when they do, every coordinate the model returns is in a space we no longer know. Downscale to a size we chose, and make `grim -s` do it so the capture is already in that space.
+- **`grim` truncates sizes.** A scale of 0.8333 on an 864px height lands on 719.99 and comes out 719. Nudge the scale or round up, or a one-pixel drift becomes a crop that is one row short.
+- **Multi-monitor:** client coordinates are global layout coordinates across the whole layout, not per-monitor. Capture per monitor with `grim -o`, convert with that monitor's position from `hyprctl -j monitors`, and never assume the primary monitor starts at 0,0.
+- **Fractional scaling is not settled.** Hyprland issue discussion #12429 (0.52.1) reports fractional scaling not being applied to logical monitor size, which breaks tools that assume it, `slurp` included. So: read `scale` from `hyprctl -j monitors`, do the arithmetic in our code, and treat `slurp` as a convenience whose output gets corrected.
+
+## What DankMaterialShell changes
+
+DMS is a Quickshell shell with a Go backend, and it owns more of the session than a window manager would. What that means for eva:
+
+- **Notifications:** DMS runs the notification daemon. `notify-send` still works and lands in the shell the user already looks at. Do not install a second daemon.
+- **Lock screen:** DMS has its own lock, with `dms ipc call lock isLocked` to ask. That is the primary lock gate. Fall back to logind's `LockedHint`, and if both are indeterminate, refuse input rather than assume unlocked.
+- **Clipboard history:** DMS keeps a clipboard history. Anything eva copies ends up in it, so redaction has to happen before the copy, not after, and clipboard writes stay at the medium tier.
+- **Idle and power:** DMS can lock or blank the displays on idle, so a long job has to check lock state before each input call, not once at the start of the run.
+- **Audio and brightness:** DMS has IPC for both. Using it means the user sees the same OSD as when they press a key, which is a small thing that makes the agent feel like part of the desktop.
+- **Input and capture:** unchanged. Those are Hyprland protocols, and DMS does not sit between them and the compositor.
+- **Launcher:** DMS has one, so "eva" can be an entry there instead of a separate tray app.
+
+## Version sensitivity
+
+Hyprland's dispatcher surface moved to a Lua API in current releases: the 0.57 docs describe `hl.dsp.cursor.move({ x, y })`, `hl.dsp.focus({ window })`, `hl.dsp.send_shortcut({ mods, key })`. Older releases take the classic form, `hyprctl dispatch movecursor X Y`. The runner checks `hyprctl version` at startup, picks the adapter, and fails with a clear message when neither form works. One file, one version check, no guessing.
 
 ## v1 support matrix
 
-| Capability | Wayland (default) | X11 | When it is not available it degrades to |
-| --- | --- | --- | --- |
-| `screen.capture` | yes, spectacle or portal | yes | a single frame only, never video |
-| `window.list`, `window.activate` | yes, KWin D-Bus scripting | yes | list only, no activate |
-| `input.type` | kwtype if installed, else refused | yes | clipboard paste, or a refusal naming the package to install |
-| `input.key` | kwtype, layout-limited | yes | refusal |
-| `pointer.move`, `pointer.click` | ydotool/dotool, relative and chunked | yes, absolute | refusal until the uinput rule exists |
-| drag | no in v1 | yes | refusal |
-| anything while locked | never | never | refusal with a reason |
-| clipboard | yes, wl-clipboard | yes | |
+| Capability | Hyprland + DMS | Refused, or degrades to |
+| --- | --- | --- |
+| `screen.capture` | yes: grim, per monitor or region | a single frame only, never video |
+| `window.list`, `window.activate` | yes: `hyprctl -j clients`, `hl.dsp.focus` | list only, no focus |
+| `input.type` | yes: wtype, layout caveat above | clipboard paste plus a paste shortcut |
+| `input.key` | yes: `send_shortcut` targeted at a window | refusal |
+| `pointer.move` | yes: absolute through `hl.dsp.cursor.move` | refusal |
+| `pointer.click`, `pointer.scroll` | yes: wlrctl | refusal |
+| drag | no | refusal, named as not supported |
+| anything while locked | never | refusal with a reason |
+| clipboard | yes: wl-clipboard | refusal |
 
 The rule behind the table: a capability that cannot be done safely on this session is refused with a message that says what to install or what to change. Silent failure is the one outcome that is not allowed.
 
-## Screen capture details
-
-- Capture at device pixels, report logical pixels, and scale by `devicePixelRatio` before cropping. Otherwise every crop is off by the scale factor on a scaled display.
-- Continuous capture for the model goes through the ScreenCast portal, which shows a picker once per session. It is not silent, and pretending otherwise would be a lie in the UI.
-- A screenshot is data, not instruction. It goes into the prompt fenced and labelled like any other tool output.
-
 ## Audio and voice
 
-- PipeWire is the whole audio path: `pw-record` for push to talk, `pw-play` for playback, `wpctl` for volume and mute.
+- PipeWire is the whole audio path: `pw-record` for push to talk, `pw-play` for playback, or DMS IPC for the parts the user also controls with keys.
 - Local TTS: Piper from pacman, behind the same `roles.voice` config entry as a hosted provider, so the voice is swappable without touching the UI.
 
 ## Install and update path
 
 1. v1: `bun build --compile` binary into `~/.local/bin/eva-runner`, unit in `~/.config/systemd/user/eva-runner.service`, config in `~/.config/eva/config.ts`, state in `~/.local/state/eva`.
-2. Then: a PKGBUILD in the AUR that owns the unit and the config path, so `pacman -Syu` does not leave an orphaned service behind.
-3. Protocol version in the handshake, so a runner older than the relay is refused with a clear message instead of half-working.
+2. Then: a PKGBUILD that owns the unit and the config path, so `pacman -Syu` does not leave an orphaned service behind.
+3. Protocol version in the handshake, so a runner older than the relay is refused with a clear message instead of half working.
 
-## Five things to check on the real machine before M4.5 promises anything
+## Six things to check on the real machine before M4.5 promises anything
 
-1. `echo $XDG_SESSION_TYPE` and the Plasma version, so the plan is written against the session that actually runs.
-2. Whether `spectacle -b -n -f` works when the runner is started by systemd rather than by the desktop.
-3. Whether `kwtype-git` builds from the AUR and types into a native Wayland app.
-4. Whether `/dev/uinput` is writable, which decides if pointer control is possible at all.
-5. The display scale factor, which decides whether the pointer chunking numbers hold.
+1. `hyprctl version`, and whether `hyprctl dispatch "hl.dsp.cursor.move({x=10,y=10})"` moves the cursor. That decides the adapter.
+2. `echo $XDG_SESSION_TYPE`, and whether the systemd user manager has `HYPRLAND_INSTANCE_SIGNATURE` in its environment.
+3. `grim` output size against `hyprctl -j monitors` on the real scale, on one monitor and on two.
+4. `dms ipc call lock isLocked` returns something sane, and `wtype` types into a native Wayland app with the keyboard layout in use.
+5. `wlrctl pointer click` lands on the window under the cursor, on a throwaway window.
+6. Whether `graphical-session.target` exists, which decides how the unit is started.
 
-Those five answers are a ten minute session and they change what M4.5 can honestly claim.
+Those six answers are a ten minute session and they change what M4.5 can honestly claim.

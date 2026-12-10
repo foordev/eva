@@ -4,7 +4,7 @@ A personal AI agent that runs on my laptop and answers from anywhere.
 
 Status: **planning**. This repo holds the plan and the decisions behind it. No code yet, on purpose.
 
-Runs on my laptop: **CachyOS** (Arch family, KDE Plasma 6 on Wayland), built with **Bun and TypeScript**. No Node shim, no Electron.
+Runs on my laptop: **CachyOS** (Arch family), **Hyprland** with DankMaterialShell on Wayland, built with **Bun and TypeScript**. No Node shim, no Electron.
 
 Three things make eva different from a chat window:
 
@@ -22,7 +22,7 @@ Three things make eva different from a chat window:
 | [docs/03-roadmap.md](docs/03-roadmap.md) | Milestones with acceptance tests, in build order |
 | [docs/04-open-questions.md](docs/04-open-questions.md) | The decisions still open, each with the default I would pick |
 | [docs/05-presence.md](docs/05-presence.md) | The reference that kicked this off, what it shows, and the presence layer we build to beat it |
-| [docs/06-linux-runner.md](docs/06-linux-runner.md) | The CachyOS specifics: Bun, systemd, Wayland versus X11 input, screen capture, packaging |
+| [docs/06-linux-runner.md](docs/06-linux-runner.md) | The CachyOS specifics: Bun, systemd, Hyprland input and capture, the three coordinate spaces, packaging |
 
 ## Ground rules
 
