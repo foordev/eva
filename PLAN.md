@@ -81,6 +81,7 @@ Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](refere
 - **Build order and acceptance tests.** [03-roadmap](reference/03-roadmap.md).
 - **Hardening.** Per-command sandbox, end to end encryption to the relay, budget enforcement. M5.
 - **Every open decision, with my default for each.** [04-open-questions](reference/04-open-questions.md).
+- **Whether these claims actually hold.** One row per load-bearing claim, with a verdict and a primary source: [VERIFICATION.md](VERIFICATION.md).
 
 ## Where these seven disagree with the deep docs
 
