@@ -20,6 +20,15 @@
   let card = null;
   let lastSeen = 0;
   let assistantBody = null;
+  let voice = { stt: false, tts: false };
+  let recorder = null;
+  let chunks = [];
+  let lastAnswer = "";
+  let slowTimer = null;
+
+  const ptt = document.getElementById("ptt");
+  const player = document.getElementById("player");
+  const note = document.getElementById("bar-note");
 
   const el = (id) => document.getElementById(id);
   const STATE_NOTE = {
@@ -168,6 +177,14 @@
         el("t-model").textContent = String(snap.model);
         el("head-model").textContent = String(snap.model);
       }
+      if (snap.voice) {
+        voice = snap.voice;
+        // The control exists only when a recogniser does. A button that cannot
+        // open a microphone is a lie about the microphone.
+        ptt.hidden = !voice.stt;
+      }
+      const lastAssistant = (snap.transcript || []).filter((m) => m.role === "assistant").at(-1);
+      if (lastAssistant) lastAnswer = lastAssistant.content;
       if (typeof snap.facts === "number") el("t-facts").textContent = String(snap.facts);
       if (typeof snap.wakes === "number") el("t-wakes").textContent = String(snap.wakes);
       return;
@@ -209,6 +226,7 @@
 
     if (event.type === "message-end") {
       assistantBody = null;
+      if (lastAnswer && voice.tts && !event.error) void speak(lastAnswer);
       return;
     }
 
@@ -238,18 +256,132 @@
     if (performance.now() - lastSeen > 2000) applyState("offline");
   }, 500);
 
+  async function speak(text) {
+    const response = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    }).catch(() => null);
+    if (!response || !response.ok) return;
+    const { url } = await response.json();
+    player.src = `${url}?t=${encodeURIComponent(token)}`;
+    player.play().catch(() => {
+      /* a browser that refuses to play is a text-only answer, not an error */
+    });
+  }
+
+  // The runner decides what the states mean; the page only reports the facts it
+  // owns, which are that the microphone is open and that sound is playing.
+  const report = (path, body) =>
+    fetch(path, {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+
+  player.addEventListener("playing", () => report("/api/playback", { playing: true }));
+  player.addEventListener("ended", () => report("/api/playback", { playing: false }));
+  player.addEventListener("error", () => report("/api/playback", { playing: false }));
+
+  async function startTalking() {
+    if (!voice.stt || recorder) return;
+    // Barge-in: the same gesture that opens the mic stops whatever is speaking.
+    if (!player.paused) {
+      player.pause();
+      player.currentTime = 0;
+      report("/api/playback", { playing: false });
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      note.textContent = "no microphone: text still works";
+      voice.stt = false;
+      ptt.hidden = true;
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      note.textContent = "this browser cannot record: text still works";
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    });
+    recorder.start();
+    ptt.dataset.open = "true";
+    note.textContent = "";
+    await report("/api/listening", { open: true });
+  }
+
+  async function stopTalking() {
+    if (!recorder) return;
+    const active = recorder;
+    recorder = null;
+    ptt.dataset.open = "false";
+    const stopped = new Promise((resolve) => active.addEventListener("stop", resolve, { once: true }));
+    active.stop();
+    active.stream.getTracks().forEach((track) => track.stop());
+    await stopped;
+    await report("/api/listening", { open: false });
+    const blob = new Blob(chunks, { type: active.mimeType || "audio/webm" });
+    if (blob.size === 0) return;
+    slowTimer = setTimeout(() => {
+      note.textContent = "still transcribing";
+    }, 4000);
+    const response = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": blob.type },
+      body: blob,
+    }).catch(() => null);
+    clearTimeout(slowTimer);
+    note.textContent = "";
+    if (!response || !response.ok) {
+      note.textContent = "the recogniser did not answer";
+      return;
+    }
+    const { text } = await response.json();
+    if (!text) {
+      // One line, and nothing goes to the model.
+      note.textContent = "didn't catch that";
+      setTimeout(() => {
+        if (note.textContent === "didn't catch that") note.textContent = "";
+      }, 2500);
+      return;
+    }
+    await sendText(text);
+  }
+
+  ptt.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    ptt.setPointerCapture(event.pointerId);
+    void startTalking();
+  });
+  ptt.addEventListener("pointerup", (event) => {
+    event.preventDefault();
+    void stopTalking();
+  });
+  ptt.addEventListener("pointercancel", () => void stopTalking());
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
+    await sendText(text);
+  });
+
+  async function sendText(text) {
+    lastAnswer = "";
     const response = await fetch("/api/message", {
       method: "POST",
       headers: { "x-eva-session": token, "content-type": "application/json" },
       body: JSON.stringify({ text }),
     }).catch(() => null);
     if (!response || !response.ok) addMessage("assistant", "the runner did not take that message");
-  });
+  }
 
   stopButton.addEventListener("click", async () => {
     await fetch("/api/stop", {

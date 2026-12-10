@@ -2,7 +2,7 @@
 
 A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and the first half of M4 (the local page: the orb, the state stream, the approval cards, the conversation) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
+Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and M4's first half (the local page: the orb, the state stream, the approval cards, the conversation, and voice in and out behind config) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
 
 ## Start here
 
@@ -17,7 +17,7 @@ and not used.
 
 ```
 bun install
-bun test                 # 126 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
+bun test                 # 129 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -47,6 +47,15 @@ calm: two seconds without a heartbeat from the runner is `offline`, not the last
 state held on screen. A card is minted by the runner with an HMAC over its
 fields, and a decision needs that hash, once, before it expires. The presence can
 show `waiting_approval` and it can never approve anything.
+
+**Voice stays on the laptop.** Hold the talk key and the microphone opens; the
+clip is transcribed by whisper.cpp on the machine, the transcript goes in as an
+ordinary message, and the answer can be read back through piper. Both are off by
+default (`voice.stt.kind: "none"`), and with no recogniser configured the page
+carries no microphone control at all. A hosted recogniser is refused rather than
+offered as a fallback, because a fallback is what gets used at 2am and the audio
+is the thing that must not leave the machine. Detail and the Darija question:
+[reference/09-voice.md](reference/09-voice.md).
 
 **It remembers, and it keeps its own time.** Two things outlive a conversation: what
 it knows about him, and work it scheduled for later. Both are rows in the same SQLite

@@ -40,6 +40,15 @@ const config: EvaConfigInput = {
     // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
   },
 
+  // Voice. Both directions are local, and `none` means the page has no
+  // microphone control at all rather than a button that does nothing.
+  // whisper.cpp's server takes a wav and answers with text; ffmpeg turns the
+  // browser's clip into one. Piper reads the answer on stdin and writes a wav.
+  voice: {
+    stt: { kind: "none" }, // { kind: "whisper-server", url: "http://127.0.0.1:8080", language: "ar" }
+    tts: { kind: "none" }, // { kind: "piper", args: ["--model", "~/.eva/voices/ar_JO-kareem-medium.onnx"] }
+  },
+
   // The sub-agent layer. Caps refuse rather than warn, and a child can only run
   // on a role named here, so a cheap worker cannot promote itself.
   subagents: {

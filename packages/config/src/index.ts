@@ -125,6 +125,33 @@ export const ConfigSchema = z.object({
       knowledgeDir: z.string().default("~/.eva/knowledge"),
     })
     .prefault({}),
+  /**
+   * Voice. Both directions are local by default and `none` means the page has no
+   * microphone control at all: a recogniser that is not configured must not
+   * produce a button that looks like it is listening.
+   */
+  voice: z
+    .object({
+      stt: z
+        .object({
+          kind: z.enum(["none", "whisper-server"]).default("none"),
+          /** whisper.cpp's own http server, which takes a wav and returns text. */
+          url: z.string().default("http://127.0.0.1:8080"),
+          language: z.string().default("ar"),
+          /** ffmpeg turns the browser's webm/opus clip into the 16 kHz wav it wants. */
+          ffmpeg: z.string().default("ffmpeg"),
+        })
+        .prefault({}),
+      tts: z
+        .object({
+          kind: z.enum(["none", "piper"]).default("none"),
+          command: z.string().default("piper"),
+          /** Piper's own arguments, e.g. --model ~/.eva/voices/ar_JO-kareem.onnx */
+          args: z.array(z.string()).default([]),
+        })
+        .prefault({}),
+    })
+    .prefault({}),
   /** The clock: how often the runner checks for due wakes, and how late is late. */
   wakes: z
     .object({

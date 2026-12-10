@@ -100,3 +100,99 @@ describe("the local page", () => {
     expect((await post(handle, "/api/stop", {})).status).toBe(200);
   }, 15_000);
 });
+
+const fakeVoice = {
+  available: { stt: true, tts: true },
+  transcribe: async () => ({ text: "check the build", ms: 12 }),
+  speak: async () => ({ audio: new Uint8Array([82, 73, 70, 70]), mime: "audio/wav", ms: 8 }),
+};
+
+describe("voice on the local page", () => {
+  test("with no recogniser configured the page is offered nothing, and the route refuses", async () => {
+    const handle = open();
+    const state = (await (await get(handle, "/api/state")).json()) as { voice: { stt: boolean; tts: boolean } };
+    expect(state.voice).toEqual({ stt: false, tts: false });
+    // JSON on the upload route is a well-formed request that this build cannot
+    // serve, which is a 409 rather than a refusal.
+    expect((await post(handle, "/api/voice", {})).status).toBe(409);
+    const audio = await fetch(`http://127.0.0.1:${handle.port}/api/voice`, {
+      method: "POST",
+      headers: {
+        origin: `http://127.0.0.1:${handle.port}`,
+        "x-eva-session": handle.token,
+        "content-type": "audio/webm",
+      },
+      body: new Uint8Array([1, 2, 3]),
+    });
+    expect(audio.status).toBe(409);
+  });
+
+  test("a clip comes back as text, the microphone is a state the runner owns, and speech is played from the runner", async () => {
+    page = startPage({
+      config,
+      db: openDatabase(":memory:"),
+      policy,
+      port: 0,
+      voice: fakeVoice,
+    });
+    const handle = page;
+
+    // the page reports that the key is held; the runner decides what that means
+    await post(handle, "/api/listening", { open: true });
+    expect(handle.state()).toBe("listening");
+    await post(handle, "/api/listening", { open: false });
+    expect(handle.state()).toBe("idle");
+
+    const clip = await fetch(`http://127.0.0.1:${handle.port}/api/voice`, {
+      method: "POST",
+      headers: {
+        origin: `http://127.0.0.1:${handle.port}`,
+        "x-eva-session": handle.token,
+        "content-type": "audio/webm",
+      },
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
+    expect(clip.status).toBe(200);
+    expect(((await clip.json()) as { text: string }).text).toBe("check the build");
+
+    const spoken = await post(handle, "/api/speak", { text: "done" });
+    const { url } = (await spoken.json()) as { url: string };
+    // The audio is served by the runner on the same session, not a blob the page made.
+    expect((await fetch(`http://127.0.0.1:${handle.port}${url}`)).status).toBe(403);
+    const audio = await fetch(`http://127.0.0.1:${handle.port}${url}?t=${handle.token}`);
+    expect(audio.status).toBe(200);
+    expect(new Uint8Array(await audio.arrayBuffer())).toEqual(new Uint8Array([82, 73, 70, 70]));
+
+    await post(handle, "/api/playback", { playing: true });
+    expect(handle.state()).toBe("speaking");
+    await post(handle, "/api/playback", { playing: false });
+    expect(handle.state()).toBe("idle");
+  });
+
+  test("a recogniser that fails puts the page in error with the reason, not a silent nothing", async () => {
+    page = startPage({
+      config,
+      db: openDatabase(":memory:"),
+      policy,
+      port: 0,
+      voice: {
+        available: { stt: true, tts: false },
+        transcribe: async () => {
+          throw new Error("ffmpeg exited 1: no such file");
+        },
+      },
+    });
+    const handle = page;
+    const response = await fetch(`http://127.0.0.1:${handle.port}/api/voice`, {
+      method: "POST",
+      headers: {
+        origin: `http://127.0.0.1:${handle.port}`,
+        "x-eva-session": handle.token,
+        "content-type": "audio/webm",
+      },
+      body: new Uint8Array([9]),
+    });
+    expect(response.status).toBe(502);
+    expect(handle.state()).toBe("error");
+  });
+});

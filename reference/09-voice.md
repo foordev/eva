@@ -70,6 +70,36 @@ problem rather than this one. Two facts bound it:
 decision with a bill attached, taken later, with the number in front of him.** It
 is not built, and nothing in the build assumes it.
 
+## What is built, on 10 December 2026
+
+The plumbing and the page contract, both directions, with nothing hosted:
+
+- `packages/core/src/voice.ts` builds the two functions from config. Speech in
+  spawns ffmpeg to turn the clip into 16 kHz mono wav and posts it to
+  whisper.cpp's `/inference`, which returns text. Speech out spawns piper with
+  the configured arguments, writes the answer to its stdin and reads a wav from
+  its stdout. A missing binary is a named failure, not a silent one.
+- The page has the whole gesture: hold to talk opens the mic from the key-down
+  event only, reports `listening` to the runner, closes the mic on release, posts
+  the clip, and sends the transcript as an ordinary message. The runner keeps the
+  state `listening` while transcription is pending and the page says "still
+  transcribing" after four seconds. An empty transcript is one line, "didn't
+  catch that", and nothing goes to the model. A recogniser that fails puts the
+  page in `error` with the reason. Pressing the key while eva is speaking stops
+  the audio first, which is barge-in.
+- Speech out is played from the runner, on the same session, not from a blob the
+  page made. `speaking` is set when playback actually starts and cleared when it
+  ends, so the state tracks the sound.
+- With `voice.stt.kind: "none"` there is no microphone control on the page at
+  all. That is the shipped configuration, and it is what the screenshots show.
+
+What is proven here and what is not: the contract is tested with a fake
+recogniser and a fake speaker over the real HTTP routes (`apps/runner/test/page.test.ts`),
+so the states, the empty-transcript path, the failure path, the token on the
+audio route and the barge-in plumbing are all exercised. **No real recogniser has
+run**, because neither whisper.cpp nor piper is installed on this machine, and no
+microphone exists here. The first real run is on his laptop.
+
 ## What is not built
 
 No microphone control exists on the page yet. When voice lands, the control

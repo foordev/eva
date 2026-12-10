@@ -14,7 +14,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { ask, type AgentEvent, type ApprovalRequest } from "@eva/core";
+import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } from "@eva/core";
 import { expandHome, type EvaConfig } from "@eva/config";
 import {
   countFacts,
@@ -61,6 +61,8 @@ export type PageOptions = {
   cardTimeoutMs?: number;
   /** Where the static files live. Defaults to apps/ui next to this source. */
   uiDir?: string;
+  /** Voice, injectable so the contract can be tested without a recogniser. */
+  voice?: Voice;
 };
 
 export type PageHandle = {
@@ -103,6 +105,11 @@ export function startPage(options: PageOptions): PageHandle {
   const cardKey = randomBytes(32);
   const cardTimeoutMs = options.cardTimeoutMs ?? 60_000;
   const uiDir = options.uiDir ?? new URL("../../ui/", import.meta.url).pathname;
+  const voice = options.voice ?? createVoice({ config: options.config });
+  // Rendered speech is kept in memory just long enough to be played, and never
+  // written to disk: it is the answer read out loud, not a file.
+  const clips = new Map<string, { audio: Uint8Array; mime: string; at: number }>();
+  let transcribing: AbortController | null = null;
   let port = options.port ?? 7789;
 
   let seq = 0;
@@ -143,6 +150,7 @@ export function startPage(options: PageOptions): PageHandle {
   });
 
   const meta = () => ({
+    voice: voice.available,
     model: options.config.roles.chat?.model ?? "no model",
     facts: countFacts(options.db),
     wakes: pendingWakes(options.db).length,
@@ -300,6 +308,19 @@ export function startPage(options: PageOptions): PageHandle {
       }
     }
 
+    // Rendered speech is fetched by the audio element, which cannot set a
+    // header, so this route takes the token in the query like the stream does.
+    if (url.pathname.startsWith("/audio/") && request.method === "GET") {
+      const hostHeader = request.headers.get("host") ?? "";
+      if (hostHeader !== `127.0.0.1:${port}` && hostHeader !== `localhost:${port}`) return json({}, 403);
+      if (url.searchParams.get("t") !== token) return json({}, 403);
+      const clip = clips.get(url.pathname.slice("/audio/".length));
+      if (!clip) return json({ error: "no such clip" }, 404);
+      return new Response(clip.audio, {
+        headers: { "content-type": clip.mime, "cache-control": "no-store" },
+      });
+    }
+
     // Loopback is not enough on its own: any page in this browser can reach it.
     const host = request.headers.get("host") ?? "";
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return json({}, 403);
@@ -351,7 +372,10 @@ export function startPage(options: PageOptions): PageHandle {
       }
       if (request.headers.get("x-eva-session") !== token) return json({}, 403);
       const type = (request.headers.get("content-type") ?? "").toLowerCase();
-      if (!type.startsWith("application/json")) return json({}, 403);
+      // JSON everywhere, except the one upload route, which takes an audio clip
+      // and nothing else. No other content type gets through on any path.
+      const audioUpload = url.pathname === "/api/voice" && type.startsWith("audio/");
+      if (!type.startsWith("application/json") && !audioUpload) return json({}, 403);
     } else if (request.headers.get("x-eva-session") !== token) {
       return json({}, 403);
     }
@@ -370,6 +394,70 @@ export function startPage(options: PageOptions): PageHandle {
     if (url.pathname === "/api/decision" && request.method === "POST") {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       return decide(body ?? {});
+    }
+
+    if (url.pathname === "/api/listening" && request.method === "POST") {
+      // The page reports a fact about the microphone (it is open, because the key
+      // is held); the runner decides what that means for the state.
+      if (!voice.available.stt) return json({ error: "no recogniser is configured" }, 409);
+      const body = (await request.json().catch(() => null)) as { open?: unknown } | null;
+      setState(body?.open === true ? "listening" : "idle");
+      return json({ state });
+    }
+
+    if (url.pathname === "/api/voice" && request.method === "POST") {
+      if (!voice.transcribe) return json({ error: "no recogniser is configured" }, 409);
+      const mime = request.headers.get("content-type") ?? "application/octet-stream";
+      const audio = new Uint8Array(await request.arrayBuffer());
+      if (audio.byteLength === 0) return json({ error: "empty clip" }, 400);
+      transcribing = new AbortController();
+      try {
+        // While this is pending the state stays listening: nothing else has
+        // changed behaviour yet, so it does not get a seventh look.
+        const result = await voice.transcribe(audio, mime);
+        return json({ text: result.text, ms: result.ms });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        setState("error", message);
+        setTimeout(() => {
+          if (state === "error") setState("idle");
+        }, 4000);
+        return json({ error: message }, 502);
+      } finally {
+        transcribing = null;
+      }
+    }
+
+    if (url.pathname === "/api/voice/cancel" && request.method === "POST") {
+      transcribing?.abort();
+      setState("idle");
+      return json({ cancelled: true });
+    }
+
+    if (url.pathname === "/api/speak" && request.method === "POST") {
+      if (!voice.speak) return json({ error: "no voice is configured" }, 409);
+      const body = (await request.json().catch(() => null)) as { text?: unknown } | null;
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      if (!text) return json({ error: "nothing to say" }, 400);
+      try {
+        const speech = await voice.speak(text);
+        const id = `clip_${randomBytes(6).toString("hex")}`;
+        const now = Date.now();
+        clips.set(id, { audio: speech.audio, mime: speech.mime, at: now });
+        for (const [key, value] of clips) if (now - value.at > 120_000) clips.delete(key);
+        return json({ id, url: `/audio/${id}`, ms: speech.ms });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return json({ error: message }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/playback" && request.method === "POST") {
+      // Playback is a fact only the page knows, so the page reports it and the
+      // runner turns it into a state. The state tracks the sound, not the request.
+      const body = (await request.json().catch(() => null)) as { playing?: unknown } | null;
+      setState(body?.playing === true ? "speaking" : "idle");
+      return json({ state });
     }
 
     if (url.pathname === "/api/stop" && request.method === "POST") {

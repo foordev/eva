@@ -5,6 +5,15 @@ export { assembleContext, type AssembledContext } from "./context";
 export { maybeSummarise, type SummariseResult } from "./summarise";
 export { fireDueWakes, wakePrompt, type WakeOutcome, type WakeRunner } from "./scheduler";
 export { memoryHandlers } from "./handlers";
+export {
+  createVoice,
+  VoiceError,
+  type Speech,
+  type Speaker,
+  type Transcriber,
+  type Transcript,
+  type Voice,
+} from "./voice";
 export { createStubModel, type StubScript } from "./stub-provider";
 export { costOf, type AskResult as AgentResult, type RunJob, type StopReason } from "./agent";
 export {

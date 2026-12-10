@@ -62,9 +62,12 @@
 
   <footer class="bar">
     <span class="bar-state"><span class="dot" id="bar-dot"></span><span id="bar-text">idle</span></span>
+    <span class="bar-note" id="bar-note"></span>
     <span class="spacer"></span>
+    <button type="button" id="ptt" class="pill talk" hidden>hold to talk</button>
     <button type="button" id="stop" class="pill">stop</button>
   </footer>
+  <audio id="player" hidden></audio>
 </div>
 <script src="/orb.js"></script>
 <script src="/app.js"></script>

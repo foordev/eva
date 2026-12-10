@@ -164,12 +164,12 @@ is not, against the list below:
 | --- | --- |
 | The orb in the local page shows the same state as `eva status` | Built: one state machine feeds both, and the page renders the last state it was told |
 | The global hotkey stops a running job within a second, and the audit log records it | Not built. The page has a stop button that aborts the run and records `stopped by the user`; the hotkey is Hyprland work, and it is next |
-| A spoken question gets a spoken answer, transcript in the same conversation | Not built. No microphone control exists on the page, on purpose: a button that does nothing would imply an open mic |
+| A spoken question gets a spoken answer, transcript in the same conversation | Built as plumbing and page contract, tested against a fake recogniser and a fake speaker: hold to talk, the clip posted to whisper.cpp, the transcript sent as an ordinary message, the answer synthesised by piper and played from the runner. Not proven: no real recogniser or voice has run, because neither is installed on the build machine |
 | The orb shows the real state, including `acting` and `waiting_approval` | Built. Tool start and end come from the tool bridge, and a card puts the page in `waiting_approval` with the amber core |
 | The first line of a session greets me by name | Not built. The wake line is a page-load greeting, and it needs the last thread, which the page does not read yet |
 | `waiting_approval` cannot be talked out of: the orb stays amber while a card is pending | Built, and tested: the state comes from the card's existence, not from the page's guess |
 | Killing the runner moves the page to `offline` within two seconds | Built: a heartbeat every second, and a watchdog that treats two seconds of silence as offline |
-| Push to talk, barge-in, the mic permission path | Not built. The split is decided and written down in [09-voice](09-voice.md): recognition is local (whisper.cpp), voice out is local by default with a hosted voice as his choice |
+| Push to talk, barge-in, the mic permission path | Built: the key-down gesture opens the mic and nothing else does, permission denied leaves the text box and says so once, and the same key stops the audio. The split is in [09-voice](09-voice.md) |
 | A card approved from the page records `by: "ui:keyboard"`; a foreign origin, missing token, wrong hash and a replayed id are each refused | Built, and tested in `apps/runner/test/page.test.ts` |
 | The dashboard writes a key and never returns it | Built earlier, unchanged |
 | The runner binds 127.0.0.1 only, and the dashboard has no approval routes | Built: two servers, two tokens, two contracts |
