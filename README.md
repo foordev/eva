@@ -110,7 +110,7 @@ packages/protocol/ zod shapes shared across every boundary
 | [reference/02-security.md](reference/02-security.md) | Threat model, approval tiers, secrets, prompt injection, kill switch, audit trail |
 | [reference/03-roadmap.md](reference/03-roadmap.md) | M0 to M5 with acceptance tests, including M1.5 the project sandbox, M2.5 integrations, M3 memory and wakes, and M4.5 screen and input |
 | [reference/04-open-questions.md](reference/04-open-questions.md) | The decisions still open, each with the default I would pick |
-| [reference/05-presence.md](reference/05-presence.md) | The Kalmax reel as the reference, what it shows, and the presence layer we build to beat it |
+| [reference/05-presence.md](reference/05-presence.md) | Two reference reels read frame by frame, the presence layer, and the visual language we adopted from the second one |
 | [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |
 | [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
 | [reference/08-memory-and-self-improvement.md](reference/08-memory-and-self-improvement.md) | Writing as it goes instead of at shutdown, what it learns as a growing file, and the leash on changing its own code |
