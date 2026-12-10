@@ -1,0 +1,161 @@
+# Architecture
+
+## Shape
+
+```
+  phone (Telegram)                hosted                      laptop
+  ─────────────────               ────────────────            ──────────────────────────────
+  "what's in ~/projects?"  ──▶  telegram webhook
+                                       │
+                                       ▼
+                                   relay  ◀──── outbound WSS ────  runner  ──▶ policy ──▶ tools
+                                 (no history)                        │                   (fs, shell,
+                                       ▲                             │                    screen)
+                                       └──── streamed answer ────────┤
+                                                                     ▼
+                                                                   core
+                                                              (model calls, loop,
+                                                               memory, approvals)
+```
+
+The laptop dials out. Nothing dials in. That single decision removes port forwarding, dynamic DNS and NAT problems, and it means the attack surface on my home network does not change when eva is running.
+
+## Packages
+
+```
+apps/
+  desktop/     Tauri or Electron shell: tray icon, start/stop runner, local chat window
+  web/         Next.js: dashboard for runs, approvals, memory, config (deployed, optional in v1)
+  relay/       Small Node service: device pairing, authenticated WSS, job queue, Telegram webhook
+packages/
+  core/        agent loop, model routing, prompt assembly, run state machine
+  tools/       tool definitions and zod schemas, split host-side and cloud-side
+  protocol/    zod schemas for every runner <-> relay <-> channel message, versioned
+  memory/      SQLite schema, migrations, retrieval
+  config/      eva.config.ts schema, env loading, secret resolution
+```
+
+A single repo, pnpm workspaces, TypeScript everywhere, zod at every boundary. Node 22 or newer (the AI SDK requires it).
+
+## The model layer
+
+Everything goes through the Vercel AI SDK. Two facts make the provider story cheap:
+
+- A model can be named by string, `"provider/model-id"`, so switching providers is a config edit, not a code change.
+- Provider packages are interchangeable: `@ai-sdk/anthropic`, `@ai-sdk/openai`, `@ai-sdk/google`, plus `@ai-sdk/openai-compatible` for anything that speaks the OpenAI shape (Ollama, Groq, DeepSeek, xAI, OpenRouter). A single `@ai-sdk/gateway` key is the alternative when I do not want to manage one key per provider.
+
+```ts
+// eva.config.ts
+import { defineConfig } from "@eva/config";
+
+export default defineConfig({
+  workspaceRoot: "~/eva-workspace",     // nothing outside this by default
+  roles: {
+    chat:    { model: "anthropic/<sonnet-class>", fallback: ["openai/<gpt-class>", "ollama/<local>"] },
+    summary: { model: "openai/<mini-class>" },
+    embed:   { model: "openai/<embedding-class>" },
+    router:  { model: "groq/<fast-class>" },   // decides: chat, tool, or hand off
+  },
+  providers: {
+    anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },
+    openai:    { apiKey: "env:OPENAI_API_KEY" },
+    ollama:    { baseURL: "http://127.0.0.1:11434/v1" },
+  },
+  policy: "policy.ts",
+});
+```
+
+Rules that keep this honest:
+
+- Model IDs live in config only. No model string is hardcoded in `core`.
+- `fallback` is tried in order on a provider error, a rate limit or a timeout, and the run records which model actually answered.
+- Token usage per step is recorded with the SDK's usage helpers, so cost per run is a query, not a guess.
+- Roles, not models, are what the rest of the code asks for: `roles.chat`, `roles.summary`. Adding a provider never touches the agent loop.
+
+## The agent loop
+
+`streamText` with a bounded tool loop:
+
+```ts
+const result = streamText({
+  model: resolveModel("chat"),
+  system: buildSystemPrompt({ memory, policy, device }),
+  messages,
+  tools: hostTools,            // every tool is a thin client for the runner
+  stopWhen: isStepCount(12),   // a hard ceiling on steps per run
+  onStepFinish: (step) => record(step),
+});
+```
+
+Tools are declared once, in `packages/tools`, and executed in the runner. In `core` each tool's `execute` is a stub that opens a job, waits for the result or an approval, and returns it:
+
+```ts
+const readFile = tool({
+  description: "Read a UTF-8 text file inside the workspace root.",
+  inputSchema: z.object({ path: z.string(), maxBytes: z.number().int().max(200_000).default(50_000) }),
+  execute: async (input, { toolCallId }) => runner.call("fs.read", input, { toolCallId }),
+});
+```
+
+Why the split: the model process must never be the process with a shell. `core` can crash, be prompt-injected, or run a model that hallucinates a tool name, and the worst outcome is a rejected job, not a command.
+
+## The protocol
+
+Versioned zod messages, one file, shared by runner, relay and channels. `protocol: 1` in every handshake so a stale runner is refused instead of half-working.
+
+```ts
+// runner -> relay
+{ type: "hello", deviceId, protocol: 1, os: "win32" | "darwin" | "linux", capabilities: string[] }
+
+// relay -> runner (a tool call the model wants)
+{ type: "job", jobId, runId, toolCallId, tool: "fs.read", input: {...}, deadlineMs: 30_000 }
+
+// runner -> relay
+{ type: "job.result", jobId, ok: true, output: {...}, durationMs: 41 }
+{ type: "job.result", jobId, ok: false, error: "path escapes workspace root" }
+
+// approval traffic, both directions
+{ type: "approval.request", jobId, tool, input, risk: "medium", reason: "writes outside notes/" }
+{ type: "approval.decision", jobId, approved: false, by: "telegram:+212..." }
+
+// liveness
+{ type: "ping" } / { type: "pong" } every 20s, socket dropped after 3 misses
+```
+
+Invariants:
+
+- One job, one result. A job that exceeds its deadline returns `ok: false` with `error: "timeout"`, and the child process is killed.
+- The relay routes by `deviceId` and keeps a queue with a 10 minute TTL for a sleeping laptop. It stores no message content after delivery.
+- Approval decisions carry the approver. "Approved from the phone" and "approved at the keyboard" are different records.
+
+## Storage (SQLite on the laptop)
+
+```
+conversations(id, channel, title, created_at, last_message_at)
+messages(id, conversation_id, role, content, model, tokens_in, tokens_out, created_at)
+runs(id, conversation_id, started_at, ended_at, status, model, steps, cost_usd)
+tool_calls(id, run_id, tool, input_json, output_json, status, duration_ms, approved_by)
+approvals(id, tool_call_id, requested_at, decided_at, decision, by)
+facts(id, subject, body, source, created_at)         -- durable things worth remembering
+facts_fts                                            -- FTS5 over facts
+summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per N turns
+```
+
+- The database is the audit log. Anything that happened shows up as a `tool_call` row.
+- Long conversations are compacted: every N turns, `roles.summary` rewrites a rolling summary and older turns are only kept raw on disk, not sent to the model.
+- Retrieval for the system prompt: last few turns verbatim, the rolling summary, and the top-k facts for the current message (FTS5 first; embeddings later if keyword search is not enough).
+
+## Deployment
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| relay + Telegram webhook | one small always-on host (Fly.io class), or Supabase Realtime if I want zero servers | WebSockets do not survive serverless request limits |
+| web dashboard | Vercel | talks to the relay, holds no state of its own |
+| desktop app | my laptop | starts the runner, holds the keychain entries, tray kill switch |
+| model traffic | laptop to provider | never through the relay |
+
+## Deliberate simplifications for v1
+
+- One device. Pairing supports more later; the schema already has `deviceId`.
+- No end-to-end encryption between runner and relay. TLS plus a short-lived device token, with E2E on the roadmap. This is the biggest known compromise in v1 and it is called out in the security doc.
+- No plugin API. Tools ship with the repo. Third-party tools are a later problem with their own permission model.
