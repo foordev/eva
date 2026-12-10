@@ -78,8 +78,27 @@ export function openDatabase(path: string): EvaDatabase {
   return db;
 }
 
+/**
+ * Columns added after a table shipped. `CREATE TABLE IF NOT EXISTS` cannot add
+ * one to a database that already exists, so each is added once, in place.
+ */
+const ADDED_COLUMNS: Array<{ table: string; column: string; ddl: string }> = [
+  // Which role answered, so cost per role and per child is attributable.
+  { table: "runs", column: "role", ddl: "role TEXT" },
+  // Set on a child run: the run that spawned it.
+  { table: "runs", column: "parent_run_id", ddl: "parent_run_id TEXT" },
+  // Set when a cap stopped the run rather than the model finishing.
+  { table: "runs", column: "stopped_by", ddl: "stopped_by TEXT" },
+];
+
 export function migrate(db: EvaDatabase): void {
   for (const statement of MIGRATIONS) db.exec(statement);
+  for (const { table, column, ddl } of ADDED_COLUMNS) {
+    const columns = db.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!columns.some((existing) => existing.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+    }
+  }
 }
 
 const now = (): string => new Date().toISOString();
@@ -95,31 +114,47 @@ export function createConversation(db: EvaDatabase, channel: string, title?: str
   return conversationId;
 }
 
-export function startRun(db: EvaDatabase, conversationId: string): string {
+export function startRun(
+  db: EvaDatabase,
+  conversationId: string,
+  options: { role?: string; parentRunId?: string } = {},
+): string {
   const runId = id("run");
   db.query(
-    "INSERT INTO runs (id, conversation_id, started_at, status) VALUES (?, ?, ?, 'running')",
-  ).run(runId, conversationId, now());
+    "INSERT INTO runs (id, conversation_id, started_at, status, role, parent_run_id) VALUES (?, ?, ?, 'running', ?, ?)",
+  ).run(runId, conversationId, now(), options.role ?? null, options.parentRunId ?? null);
   return runId;
 }
 
 export function finishRun(
   db: EvaDatabase,
   runId: string,
-  patch: { status: RunStatus; model?: string; steps?: number; tokensIn?: number; tokensOut?: number; error?: string },
+  patch: {
+    status: RunStatus;
+    model?: string;
+    role?: string;
+    steps?: number;
+    tokensIn?: number;
+    tokensOut?: number;
+    error?: string;
+    stoppedBy?: string;
+  },
 ): void {
   db.query(
-    `UPDATE runs SET ended_at = ?, status = ?, model = COALESCE(?, model), steps = COALESCE(?, steps),
-       tokens_in = COALESCE(?, tokens_in), tokens_out = COALESCE(?, tokens_out), error = ?
+    `UPDATE runs SET ended_at = ?, status = ?, model = COALESCE(?, model), role = COALESCE(?, role),
+       steps = COALESCE(?, steps), tokens_in = COALESCE(?, tokens_in), tokens_out = COALESCE(?, tokens_out),
+       error = ?, stopped_by = COALESCE(?, stopped_by)
      WHERE id = ?`,
   ).run(
     now(),
     patch.status,
     patch.model ?? null,
+    patch.role ?? null,
     patch.steps ?? null,
     patch.tokensIn ?? null,
     patch.tokensOut ?? null,
     patch.error ?? null,
+    patch.stoppedBy ?? null,
     runId,
   );
 }
@@ -227,12 +262,18 @@ export function toolCallsForRun(db: EvaDatabase, runId: string) {
 
 export function runsSummary(db: EvaDatabase, limit = 10) {
   return db
-    .query("SELECT id, status, model, steps, started_at, ended_at FROM runs ORDER BY started_at DESC LIMIT ?")
+    .query(
+      `SELECT id, status, role, model, steps, parent_run_id, stopped_by, started_at, ended_at
+       FROM runs ORDER BY started_at DESC LIMIT ?`,
+    )
     .all(limit) as Array<{
     id: string;
     status: string;
+    role: string | null;
     model: string | null;
     steps: number;
+    parent_run_id: string | null;
+    stopped_by: string | null;
     started_at: string;
     ended_at: string | null;
   }>;

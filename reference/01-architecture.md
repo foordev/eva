@@ -145,6 +145,55 @@ Two facts about the transport, from the verification pass: the SDK advertises bo
 
 Why the split: the model process must never be the process with a shell. `core` can crash, be prompt-injected, or run a model that hallucinates a tool name, and the worst outcome is a rejected job, not a command.
 
+## Sub-agents
+
+"eva, run an agent to get the weather" is one tool call from eva's point of view, and a separate agent with its own context on the other side. The orchestrator keeps the conversation; the child does one job and comes back with a result.
+
+**Shape.**
+
+- `agent.spawn` is a tool in `packages/tools` like `fs.read`: medium tier, because it spends tokens. Input is `{ job: string, role?: string, tools?: string[], maxSteps?: number }`. It takes a job, never a model.
+- The runner executes it by starting a child run: its own conversation row (channel `subagent`), its own system prompt built from the job, a narrowed tool set, its own step ceiling, `runs.parent_run_id` set, and `runs.role` set from config.
+- The child is an ordinary `ask()` call with a role and a parent run id, so fallback, approvals, the redactor and the audit trail are the same code, not a second loop.
+- A child never sees the parent's messages. Its prompt is the job, its tool descriptions and whatever facts the parent put in the job. If the parent wants the child to know something, it says so in the job.
+
+**The result contract.** A child returns an object, not a transcript:
+
+```ts
+type SubAgentResult = {
+  summary: string;      // what the parent reads, capped at subagents.maxResultChars
+  files: string[];      // workspace paths, when the output did not fit the cap
+  toolCalls: number;    // how much work it did, for the parent's judgement
+  tokens: { in: number; out: number };
+  costUsd: number;
+  stoppedBy: "model" | "steps" | "budget" | "denied";
+};
+```
+
+- The summary is capped at 2,000 characters by default. Over the cap the child writes the full result to `~/.eva/subagents/<runId>.md` and the summary says where. A 200 KB page scrape never becomes 200 KB of parent context.
+- The child's transcript stays in SQLite, linked by `parent_run_id`: readable later by a human, never injected into the parent.
+- The summary enters the parent's prompt in the same untrusted frame as a tool result, because a child that read a hostile page is a child that can repeat it.
+
+**Where the model comes from.** The parent names a role and never a model. `subagents.workerRole` is the default; `subagents.escalatedRoles` is the complete list of other roles a child may be given, empty by default. `roles` maps a role to a model chain, and `subagents.prices` maps `provider/model` to dollars per million tokens. Consequences worth saying out loud: a cheap worker cannot promote itself, the parent cannot promote it either unless config allows it, and a child cannot pick a provider, so it cannot reach a host the egress allowlist does not already contain.
+
+**Caps that refuse rather than warn.**
+
+| Cap | Default | What happens when it is hit |
+| --- | --- | --- |
+| `maxDepth` | 1 | At the last allowed depth `agent.spawn` is not in the child's tool set at all, so there is nothing to talk past |
+| `maxConcurrent` | 3 | A fourth spawn returns an error to the parent naming the cap |
+| `maxPerJob` | 6 | Same, counted per top-level job |
+| `jobSpendCeilingUsd` | 0.50 | A child is refused when the remaining budget is below a floor; a running child is stopped at the ceiling and returns its partial result with `stoppedBy: "budget"` |
+| `daySpendCeilingUsd` | 5 | Every spawn is refused once the day's recorded spend passes it |
+| `maxResultChars` | 2000 | The result goes to a file and the summary carries the path |
+
+Every refusal is a row in the audit log with the cap named, so "why did it not do the thing" has an answer that is not a guess.
+
+**Recursion and cycles.** Depth is bounded by construction: the spawn tool is removed from a child's tool set at `maxDepth` rather than left in place behind a check. A cycle needs a child that can spawn, so cycles are impossible for the same reason. Depth alone would still allow a child to re-ask the same question forever inside its own run, so a job also carries a lineage hash: if the same job text with the same role appears twice in one lineage, the second spawn is refused.
+
+**Attribution.** `agent.spawn` is a `tool_calls` row on the parent run, and the child's tool calls are `tool_calls` rows on the child run. Token counts and the model that answered live on the child run; the parent's spawn row carries the child's run id in its output. `eva runs` prints the chain with role and model per row, so cost per job is a query.
+
+Built so far: the run row carries `role`, `parent_run_id` and `stopped_by`, `ask()` takes a role and a parent run id, and the `subagents` block exists in config with its caps. Not built: the `agent.spawn` tool, the child runner, cap enforcement and the result contract.
+
 ## Tools and skills are two layers
 
 **Tools are code.** `fs.read`, `shell.exec`, `web.fetch`, `screen.capture`, `memory.search`, and every MCP tool. Each has an input schema, an executor in the runner, and a row in the tier table. A tool is the only thing in this system that can change anything.
@@ -220,6 +269,30 @@ summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per
 - The database is the audit log. Anything that happened shows up as a `tool_call` row, and every wake shows up as a `wakes` row with the run it produced.
 - Long conversations are compacted: every N turns, `roles.summary` rewrites a rolling summary and older turns are only kept raw on disk, not sent to the model.
 - Retrieval for the system prompt: last few turns verbatim, the rolling summary, and the top-k facts for the current message (FTS5 first; embeddings later if keyword search is not enough).
+
+## The admin dashboard
+
+One page, served by the runner on loopback, whose job is to write secrets into the OS keyring and to say which ones are set. It is the only place in the product where a key is typed rather than read from an environment variable, so it is also the one place where a mistake hands away every account at once.
+
+**What it is.** A form per secret (provider key, GitHub token, integration client secret), a list of what is set, and nothing else. No approvals, no chat, no logs, no model picker.
+
+**Where it lives.** The keyring writer lands in M2.5 with the OAuth provider, because it is the same libsecret path and the same item naming; the page lands in M4 with the local UI. The CLI equivalent (`eva secret set`, `eva secret list`, `eva secret rm`) ships in M2.5 with the writer, so the browser is optional from the first day and nothing is browser-only.
+
+**What a request has to prove.** The runner binds `127.0.0.1` with no option to widen it, and every write has to pass all of these or it is refused with an empty 403:
+
+- **Host header** is `127.0.0.1:PORT` or `localhost:PORT` with the exact port. A rebound DNS name fails here.
+- **Origin header** equals the page's own origin. A missing Origin on a write is refused, not assumed same-origin.
+- **A per-session token** minted at runner start, printed once by `eva ui` as a one-time URL, held in memory and sent as an `x-eva-session` header. Not a cookie, so a cross-site form post cannot carry it.
+- **`content-type: application/json`** on writes, which a plain HTML form cannot set cross-origin, so the preflight either fails or the request does.
+- **`sec-fetch-site: same-origin`** when the browser sends it.
+- **No CORS headers at all.** A page from another origin cannot read a response, and there is nothing to read anyway.
+- Writes are `POST` only; the read path is a `GET` that returns names and booleans.
+
+**What comes back.** `{ name, set: true }`. Never a value, not masked, not a prefix, not a length. The page shows `set` or `not set`, which is all a human needs to know, and a value that is never rendered cannot be lifted out of the DOM by a script that got in.
+
+**How it is audited.** A secret write is a tool call (`secrets.write`, high tier) like any other, so it lands in `tool_calls` and `approvals` through the same path, plus a `secrets` row: name, action, surface (`cli` or `ui`), who, when. Never the value. The dashboard's session is the approver when he is at the keyboard; there is no remote approval path.
+
+**What it is not.** Not a remote admin panel. Not reachable through the relay, which never proxies to it and shares no token with it. Not a place where approvals can be granted: the page has no approval routes at all, because a browser page is the easiest thing in the world to draw a convincing fake approval card into, and approvals stay on the phone and in the CLI.
 
 ## Deployment
 

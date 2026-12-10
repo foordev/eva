@@ -74,6 +74,20 @@ What is worth borrowing:
 
 Verdict: borrow the ideas, do not wrap it, do not reimplement it. The rung above this one (a microVM with its own kernel) is [open question 23](04-open-questions.md), kept as a decision with a trigger rather than a milestone. If he wants to use `container` himself for his own coding sessions that is a good idea and it costs eva nothing. If he ends up living in it, the later move is an action that opens *his* workspace, not a replacement for `sandbox.exec`.
 
+## M1.6 - Sub-agents
+
+Scope: `agent.spawn` as a tool, the child run (own conversation, own prompt, narrowed tool set, `parent_run_id`), the result contract with its size cap and file fallback, the role allowlist and the caps in `subagents`, refusal rows, and `eva runs` showing the chain. Design in [01-architecture](01-architecture.md#sub-agents) and [02-security](02-security.md#sub-agents-eva-holds-the-policy). The run-row columns and the role plumbing are already in from 10 December 2026; the tool and the enforcement are not.
+
+Done when:
+- "run an agent to get the weather" produces a child run: the parent's call is `agent.spawn`, the child has its own run row with `parent_run_id` and `role: worker`, and the answer reaches the parent as a summary it uses in its reply.
+- The child's prompt contains the job and its tool descriptions, and none of the parent's messages.
+- A high-tier call inside a child surfaces a card naming the child run and the job; denying it denies the child's call, and the child reports the refusal instead of retrying.
+- With `maxDepth: 1` a child calling `agent.spawn` is refused even when a test forces the call, and the refusal is a row.
+- With three children running, a fourth spawn is refused with the cap named.
+- A child whose spend passes the job ceiling is stopped, returns its partial result with `stoppedBy: "budget"`, and the run row says so.
+- A child returning 40 KB writes a file and hands the parent a capped summary with the path, so the parent's context grows by the cap and not by 40 KB.
+- `eva runs` shows parent and child rows with role and model, and every child tool call is attributable to the child run.
+
 ## M2 - Runner, relay, pairing, Telegram
 
 Scope: the runner as a systemd user unit, the relay with WSS and pairing, the Telegram channel, approval cards on the phone.
@@ -88,7 +102,7 @@ Done when:
 
 ## M2.5 - Integrations (MCP)
 
-Scope: `packages/integrations`, the MCP client from `@ai-sdk/mcp` over `http` only, our own OAuth provider on libsecret (dynamic registration for Notion, a static client id and secret for Google, which has no dynamic registration), the stateless Google handshake (`server/discover`, `clientCapabilities` in `params._meta` on every call), the connected/authenticated account states, Google Workspace read (Gmail, Calendar, Drive, Docs, Sheets) and Notion read and write, the new approval-tier rows, and the bridge that turns a provider's elicitation request into the same approval card. Full detail in [07-integrations.md](07-integrations.md).
+Scope: `packages/integrations`, the MCP client from `@ai-sdk/mcp` over `http` only, our own OAuth provider on libsecret (dynamic registration for Notion, a static client id and secret for Google, which has no dynamic registration), the stateless Google handshake (`server/discover`, `clientCapabilities` in `params._meta` on every call), the connected/authenticated account states, Google Workspace read (Gmail, Calendar, Drive, Docs, Sheets) and Notion read and write, the new approval-tier rows, and the bridge that turns a provider's elicitation request into the same approval card. Plus the keyring writer the dashboard depends on: one `secrets.write` / `secrets.list` path over libsecret with its item naming, its `secrets` audit rows, and the CLI that drives it (`eva secret set`, `eva secret list`, `eva secret rm`). Full detail in [07-integrations.md](07-integrations.md) and [01-architecture.md](01-architecture.md#the-admin-dashboard).
 
 Done when:
 - From the phone, "what is unread in my inbox" returns real subjects and senders, and reading one thread returns its body.
@@ -100,6 +114,8 @@ Done when:
 - A Google account that has finished tool listing but not OAuth reads as `connected`, not authenticated, and the first `tools/call` 401 becomes a sign-in prompt instead of an error the model tries to explain.
 - No dynamic registration is attempted against Google: the client id and secret come from config, and a missing one fails with a message that names the fix.
 - A Google tool that needs elicitation still works on People, which has no `/mcp/v1self` fallback, and is refused with a reason when the client cannot do elicitation.
+- `eva secret set` writes a provider key into the keyring, `eva secret list` shows it as set, and the value appears in no file, no database row and no log line. Deleting it takes it back out.
+- A secret write lands as a `secrets.write` tool call and a `secrets` row naming the secret, the action and the surface (`cli`), with no value in either.
 
 ## M3 - Memory and wakes
 
@@ -117,7 +133,7 @@ Done when:
 
 ## M4 - Voice and the local UI
 
-Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (state orb, wake line by name, personality fragment), speech in and out over PipeWire, push to talk. No Electron: the UI is a web page, and the runner behind it is a service.
+Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (state orb, wake line by name, personality fragment), speech in and out over PipeWire, push to talk, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#the-dashboard-is-a-keyring-writer-not-an-admin-panel).
 
 Done when:
 - `systemctl --user enable eva-runner` brings it up at login, and the orb in the local UI shows the same state as `eva status` in a terminal.
@@ -125,6 +141,11 @@ Done when:
 - A spoken question gets a spoken answer, and the transcript lands in the same conversation as the text ones.
 - The orb shows the real state: it is visibly different while a tool is running and while a job waits for approval, and it never shows "thinking" when the runner is offline.
 - The first line of a new session greets me by name and reflects what we last worked on, without repeating itself two sessions in a row.
+- The dashboard writes a provider key into the keyring and shows it as set; the value is never returned by any route, and a reload does not show a masked version of it either.
+- A write from another origin is refused: a page on a different port that POSTs with a valid body, a missing Origin, a missing `x-eva-session` token, or a `text/plain` content type each gets an empty 403 and writes nothing.
+- The runner binds 127.0.0.1 only, and there is no configuration that widens it; the relay has no route to the dashboard.
+- The dashboard has no approval routes: a pending approval cannot be granted from the page, only from the phone or the CLI.
+- Every dashboard change shows up as a `secrets.write` tool call and a `secrets` row with surface `ui`.
 
 ## M4.5 - Screen and input, on Hyprland
 

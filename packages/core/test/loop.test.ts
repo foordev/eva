@@ -162,3 +162,48 @@ describe("the agent loop", () => {
     expect(result.text).toContain("not acted on it");
   });
 });
+
+describe("the run row says which role answered", () => {
+  test("eva's own run records the chat role and the model", async () => {
+    const db = openDatabase(":memory:");
+    const result = await ask(
+      { config: configWith(["stub/echo"]), db, approve: yes, policy: policyFor(workspace()) },
+      "hello",
+    );
+    const row = db.query("SELECT role, model FROM runs WHERE id = ?").get(result.runId) as {
+      role: string;
+      model: string;
+    };
+    expect(row.role).toBe("chat");
+    expect(row.model).toBe("stub/echo");
+  });
+
+  test("a child run records the worker role and its parent run", async () => {
+    const db = openDatabase(":memory:");
+    const config = ConfigSchema.parse({
+      roles: {
+        chat: { model: "stub/echo" },
+        worker: { model: "stub/boom", fallback: ["stub/echo"] },
+      },
+    });
+    const result = await ask(
+      {
+        config,
+        db,
+        approve: yes,
+        policy: policyFor(workspace()),
+        role: "worker",
+        parentRunId: "run_parent",
+      },
+      "get the weather",
+    );
+    const row = db
+      .query("SELECT role, model, parent_run_id, status FROM runs WHERE id = ?")
+      .get(result.runId) as { role: string; model: string; parent_run_id: string; status: string };
+    expect(row.role).toBe("worker");
+    expect(row.parent_run_id).toBe("run_parent");
+    // The worker chain started on the failing provider and fell through.
+    expect(row.model).toBe("stub/echo");
+    expect(row.status).toBe("ok");
+  });
+});

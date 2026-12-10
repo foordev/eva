@@ -126,6 +126,15 @@ For a personal agent this is the worst effort-to-value ratio of the three, and h
 - **Read at call time, written once.** The token is written when the OAuth flow ends and read when a call needs it. It never passes through a log line, and the redactor knows the token shapes (Google `ya29.`/`1//`, Notion `secret_`, Slack `xoxp-`/`xoxb-`/`xapp-`).
 - **Smallest scope that works, recorded next to the account.** The registry stores the granted scopes, so "this token can send mail" is visible in one place rather than discovered during an incident.
 
+### Secrets on the way in
+
+The OAuth flow writes tokens it obtained itself. The other half is a secret a human types: a provider key, a GitHub token, a Google client secret. Both go through one writer, `secrets.write` over libsecret, so there is one item naming scheme, one audit path and one place to get the keyring interaction right.
+
+- The writer lands here, in M2.5, because it is the same libsecret client the OAuth provider uses.
+- The CLI drives it from the start (`eva secret set`, `eva secret list`, `eva secret rm`), so nothing about secrets requires a browser.
+- The dashboard page in M4 is a front end for the same writer, and it is write-only: it shows whether a secret is set and never the value. The request contract and the reasons are in [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#the-dashboard-is-a-keyring-writer-not-an-admin-panel).
+- A write is a high-tier tool call, so it appears in `tool_calls` and `approvals` with a `secrets` row naming the secret, the action and the surface. Never the value.
+
 ## Approval tiers, extended rather than replaced
 
 Same table as everything else, new rows. The tool's name does not decide its tier: a table keyed by server and tool does, and anything unrecognized defaults to high.

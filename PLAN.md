@@ -20,6 +20,8 @@ Reference: [01-architecture](reference/01-architecture.md), [06-linux-runner](re
 
 **Why:** a bot token and inline buttons put approvals on my phone this week, and a native app is a month of work that does not make the agent smarter.
 
+**Also decided: the one page that writes secrets is loopback only.** The local page carries an admin view for pasting provider keys, GitHub tokens and integration secrets, and it is a write-only front end for the OS keyring: a value goes in and never comes back, not even masked. Loopback bind with no way to widen it, Host, Origin and a per-session token checked on every write, no CORS headers, no third-party scripts, and the same operations on the CLI so the browser is optional. It grants no approvals, and the relay has no route to it. Page at M4, keyring writer and `eva secret` at M2.5.
+
 **Still open:** whether the local page starts read-only or ships as a full chat, and whether WhatsApp is ever worth the Business API.
 
 Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-architecture.md)
@@ -36,6 +38,8 @@ Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-archi
 
 **A custom baseURL is an egress path, not a hole in the allowlist.** The model hosts are derived from the roles at startup, so a provider's host is allowed because a human wrote it in config, a provider no role names is not reachable, and a custom provider gets no exemption from the guarded fetch wrapper. `eva status` prints the resulting host list. Detail in [01-architecture](reference/01-architecture.md) and [02-security](reference/02-security.md).
 
+**A model per role, never one global model.** `roles.chat` is eva's own reasoning, the orchestrator, and it keeps the strong model. `roles.worker` is what a sub-agent runs on, and it is cheap on purpose. A child asks for a role and never for a model: the mapping lives in config, so a cheap worker cannot promote itself, and the run row records the role and the model that actually answered.
+
 **Caveat from the verification pass:** the AI SDK lists Bun as a supported package manager, but it publishes no Bun support statement for the SDK itself and `vercel/ai` carries open Bun-specific bugs. "The SDK runs on Bun" is therefore a test eva has to pass at M0, not a vendor promise. The fallback is [open question 19](reference/04-open-questions.md).
 
 Reference: [01-architecture](reference/01-architecture.md)
@@ -47,6 +51,8 @@ Reference: [01-architecture](reference/01-architecture.md)
 **Why:** the model proposes and the policy engine decides, which is the only version of this I would leave running while I am out.
 
 **Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool. And whether a container job should count as auto at the keyboard, which is what `medium` means today for `sandbox.exec`.
+
+**A sub-agent is a tool call, and eva keeps the policy.** "Run an agent to get the weather" is `agent.spawn` from eva's point of view: the child gets a fresh context, a narrowed tool set and the same tier table, and it can never approve anything. Cards surface from eva to me, never from a child, and a child cannot spawn at the default depth. Caps on children, depth and spend refuse rather than warn. Design in [01-architecture](reference/01-architecture.md#sub-agents) and [02-security](reference/02-security.md#sub-agents-eva-holds-the-policy), milestone M1.6.
 
 **Tools and skills are different layers.** A tool is code: a schema, an executor in the runner, and a row in the tier table, and it is the only thing in the system that can change anything. A skill is a written procedure, loaded when a task matches and injected as guidance. A skill carries no permissions because it cannot act, so capability grows without retraining a model or rewriting the system prompt, and every procedure the agent was given stays a document he can read, diff and delete. Detail in [01-architecture](reference/01-architecture.md).
 

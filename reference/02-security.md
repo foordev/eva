@@ -13,8 +13,9 @@ The agent has a shell on my laptop and a phone number I answer. That is the whol
 | 5 | **A bug that runs the wrong thing** | Path resolution rejects anything outside the workspace root by real path, not by string prefix. Shell calls never use a shell string for allowlisted binaries; they spawn with an argv array through a real PTY. Timeouts kill the whole process group. No `sudo`, ever. Code work runs inside a rootless container with a narrow mount list rather than on the host. The systemd unit adds `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and one writable state directory |
 | 6 | **Synthetic input turned against me** | Typing and clicking are their own tools with their own tier, refused outright while the session is locked (`dms ipc call lock isLocked`, then logind, then refuse), and gated on the active window being read back before anything is typed into it. On Hyprland any client in the session can inject input through the compositor's virtual keyboard and pointer protocols, so the runner's own authorization is the control, not an OS permission |
 | 7 | **Laptop theft or loss** | Disk encryption is assumed. Keys in the keychain. The database is readable if the disk is not encrypted, so that is a stated precondition, not a nice-to-have |
-| 8 | **Supply chain** | Lockfile committed, `ignore-scripts` for installs, dependencies pinned, updates reviewed rather than auto-merged |
-| 9 | **Runaway spend** | Per-run step ceiling, per-day token budget, hard stop when the budget is hit, and the run stops rather than silently downgrading |
+| 8 | **A page in my browser writes to the local dashboard.** Any tab can POST to 127.0.0.1, and a page that can set an API key can point the agent at a host it controls | The dashboard is a keyring writer with a request contract, not an admin panel: loopback bind with no way to widen it, Host, Origin, a per-session header token, JSON-only writes, no CORS headers, and no route that grants an approval. Failing any check is an empty 403 |
+| 9 | **Supply chain** | Lockfile committed, `ignore-scripts` for installs, dependencies pinned, updates reviewed rather than auto-merged |
+| 10 | **Runaway spend** | Per-run step ceiling, per-day token budget, hard stop when the budget is hit, and the run stops rather than silently downgrading |
 
 ## Approval tiers
 
@@ -67,6 +68,34 @@ So the rule is not "tell the model the page is data". It is enforced where the b
 - **The prompt still says it is data**, and that is the weakest layer in the stack. It is written down as the weakest layer rather than relied on.
 
 The same reasoning covers email bodies, issue text, Notion pages and PDFs: they arrive through the same frame, and the enforcement point is the tool layer, not the wording of the prompt.
+
+## Sub-agents: eva holds the policy
+
+A child is not a second agent with its own judgment. It is a job executor with a narrow tool set, and the rules that keep it safe are structural rather than advisory:
+
+- **The same tier table, narrowed only by removing tools.** A child is given the table itself, not a copy with different numbers. What changes is its tool set, and the table is what decides the rest.
+- **A child can never approve.** Its approver forwards every request to the parent's approver with the child's run id and job attached. There is no channel inside a child, no keyboard shortcut and no auto-approve path. A high-tier call inside a child is the same card as any other, saying which child and which job; denying it denies the child's call and the child is told it was refused.
+- **A child's medium-tier calls ask by default**, even at the keyboard (`subagents.childMediumAtKeyboard: "ask"`). A child's job is narrow, the card is cheap, and this is a tightening of the same table rather than a second one.
+- **A child cannot escalate itself.** Its role comes from config, its model comes from that role, and `escalatedRoles` is empty by default. It cannot choose a provider, so it cannot reach a host the egress allowlist does not already contain.
+- **A child cannot spawn at the default depth.** The tool is not in its set. Recursion is impossible by construction, not by a limit that could be argued with, and a lineage hash refuses a child that re-asks the job it was given.
+- **Caps refuse, and refusals are logged.** Concurrency, children per job and spend ceilings return an error, not a warning. A wallet is not a place for a warning nobody reads.
+- **Its output is untrusted.** A child that read a hostile page can repeat it in its summary, so the summary enters the parent's prompt in the same frame as a tool result, and a summary can never change a tier, a tool set or config.
+
+What this does not buy: a child with network access and a writable scratch directory can still be talked into something harmful inside its own narrow tool set. The boundary is the tool set and the card, the same boundary as everywhere else in this document.
+
+## The dashboard is a keyring writer, not an admin panel
+
+Every other surface in this product reads secrets that already exist. The dashboard is where they get typed, which makes it the highest-value target in the system and the one place where a cross-site request would be worth forging.
+
+- **Write-only.** A value goes in through libsecret and is dropped from memory. It is never stored in config, SQLite, a log line, a response body or the DOM, and the page is never given it back, masked or otherwise. The page reads `set` or `not set` and nothing else.
+- **Loopback only, and the bind cannot be widened.** `127.0.0.1`, no `0.0.0.0` option, no LAN flag, no reverse proxy setting. The relay never proxies to it and shares no token with it, so "reachable from the phone" is not a feature it has.
+- **A request proves it came from the page.** Host header pinned to the loopback name and the exact port (a rebound DNS name fails), Origin equal to the page's origin with a missing Origin refused, a per-session token in `x-eva-session` minted at startup and handed out once through `eva ui`, JSON content type on writes, `sec-fetch-site: same-origin` when present, and no CORS headers at all. Anything that fails is an empty 403 with no detail.
+- **The page is its own supply chain.** No third-party scripts, no inline scripts, `default-src 'self'`, no service worker, no `localStorage` of anything sensitive. A script tag on the key entry form would be a keylogger with a nice font.
+- **The same operations exist on the CLI**, so the browser can be skipped entirely: `eva secret set`, `eva secret list`, `eva secret rm`. A feature that only exists in a browser is a feature that cannot be used over SSH or with the UI broken.
+- **One audit path.** A write is `secrets.write`, high tier, through the same policy engine and the same approval path as any other tool call, plus a `secrets` row naming the secret, the action, the surface (`cli` or `ui`), who and when. Never the value.
+- **No approvals, ever.** The page has no approval routes. Approvals stay on the phone and in the CLI, because a browser page is the easiest thing to draw a convincing fake card into.
+
+What this does not buy: a compromised browser profile or a keylogger on the machine still gets what he types, and no design at this layer changes that. It buys that a random page cannot, and that the value never comes back out of the system afterwards.
 
 ## The sandbox model
 

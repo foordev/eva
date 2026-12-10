@@ -12,8 +12,12 @@ const config: EvaConfigInput = {
   workspaceRoot: "~/eva-workspace",
   database: "./.eva/eva.db",
   roles: {
+    // eva's own reasoning. This is the orchestrator role: the strong model.
     chat: { model: "stub/echo", fallback: [] },
+    // What a sub-agent runs on: cheap on purpose, and never chosen by a model.
+    worker: { model: "stub/echo", fallback: [] },
     // chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] },
+    // worker: { model: "deepseek/deepseek-chat" },
     // summary: { model: "openai/gpt-5-mini" },
   },
   providers: {
@@ -28,8 +32,28 @@ const config: EvaConfigInput = {
     },
     ollama: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
     // lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1" },
-    // deepseek: { kind: "openai-compatible", apiKey: "env:DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com/v1" },
+    deepseek: {
+      kind: "openai-compatible",
+      apiKey: "env:DEEPSEEK_API_KEY",
+      baseURL: "https://api.deepseek.com/v1",
+    },
     // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
+  },
+
+  // The sub-agent layer. Caps refuse rather than warn, and a child can only run
+  // on a role named here, so a cheap worker cannot promote itself.
+  subagents: {
+    workerRole: "worker",
+    maxDepth: 1,
+    maxConcurrent: 3,
+    maxPerJob: 6,
+    jobSpendCeilingUsd: 0.5,
+    daySpendCeilingUsd: 5,
+    prices: {
+      "deepseek/deepseek-chat": { in: 0.28, out: 0.42 },
+      "anthropic/claude-sonnet-4-5": { in: 3, out: 15 },
+      "openai/gpt-5": { in: 1.25, out: 10 },
+    },
   },
 };
 

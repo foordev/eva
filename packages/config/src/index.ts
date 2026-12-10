@@ -97,6 +97,34 @@ export const ConfigSchema = z.object({
   loop: z
     .object({ maxSteps: z.number().int().positive().default(12) })
     .prefault({}),
+  /**
+   * The sub-agent layer. Caps are refusals, not warnings, and every role a child
+   * may run on is named here rather than chosen by a model.
+   */
+  subagents: z
+    .object({
+      /** The role a child runs on when the parent names none. */
+      workerRole: z.string().default("worker"),
+      /** The only other roles a child may be given. Empty means it cannot be promoted. */
+      escalatedRoles: z.array(z.string()).default([]),
+      /** 1 means eva may spawn children and a child may not spawn at all. */
+      maxDepth: z.number().int().min(0).max(4).default(1),
+      /** Children running at once, across every conversation. */
+      maxConcurrent: z.number().int().positive().default(3),
+      /** Children per top-level job. */
+      maxPerJob: z.number().int().positive().default(6),
+      /** A child's result is capped; anything longer is written to a file. */
+      maxResultChars: z.number().int().positive().default(2000),
+      jobSpendCeilingUsd: z.number().positive().default(0.5),
+      daySpendCeilingUsd: z.number().positive().default(5),
+      /** US dollars per million tokens, keyed by provider/model. Config, not code. */
+      prices: z
+        .record(z.string(), z.object({ in: z.number().nonnegative(), out: z.number().nonnegative() }))
+        .default({}),
+      /** A child's medium-tier call asks even at the keyboard. */
+      childMediumAtKeyboard: z.enum(["auto", "ask"]).default("ask"),
+    })
+    .prefault({}),
 }).superRefine((config, ctx) => {
   for (const [name, entry] of Object.entries(config.providers)) {
     const kind = providerKind(name, entry);

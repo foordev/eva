@@ -74,3 +74,48 @@ describe("the database", () => {
     expect(row.error).toBe("provider 500");
   });
 });
+
+describe("the audit trail names the role and the chain", () => {
+  test("a run records its role, its parent and the reason it stopped", () => {
+    const db = openDatabase(":memory:");
+    const conversationId = createConversation(db, "cli");
+    const parent = startRun(db, conversationId, { role: "chat" });
+    const child = startRun(db, conversationId, { role: "worker", parentRunId: parent });
+    finishRun(db, child, {
+      status: "error",
+      model: "deepseek/deepseek-chat",
+      role: "worker",
+      tokensIn: 120,
+      tokensOut: 40,
+      stoppedBy: "budget",
+    });
+
+    const rows = runsSummary(db);
+    const row = rows.find((candidate) => candidate.id === child);
+    expect(row?.role).toBe("worker");
+    expect(row?.parent_run_id).toBe(parent);
+    expect(row?.stopped_by).toBe("budget");
+    expect(row?.model).toBe("deepseek/deepseek-chat");
+  });
+
+  test("the added columns land on a database that already existed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-db-"));
+    const path = join(dir, "eva.db");
+    const first = openDatabase(path);
+    const conversationId = createConversation(first, "cli");
+    startRun(first, conversationId, { role: "chat" });
+    first.close();
+
+    // Opening it again must not try to add the same columns twice.
+    const second = openDatabase(path);
+    const conversationId2 = createConversation(second, "cli");
+    const runId = startRun(second, conversationId2, { role: "worker", parentRunId: "run_parent" });
+    const row = second.query("SELECT role, parent_run_id FROM runs WHERE id = ?").get(runId) as {
+      role: string;
+      parent_run_id: string;
+    };
+    expect(row.role).toBe("worker");
+    expect(row.parent_run_id).toBe("run_parent");
+    second.close();
+  });
+});

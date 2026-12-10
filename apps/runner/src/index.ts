@@ -168,7 +168,10 @@ async function main(): Promise<number> {
     }
     if (rows.length === 0) console.log("no runs yet");
     for (const row of rows) {
-      console.log(`${row.started_at}  ${row.status.padEnd(8)} ${String(row.steps).padStart(2)} steps  ${row.model ?? "-"}  ${row.id}`);
+      const who = `${(row.role ?? "-").padEnd(7)} ${row.model ?? "-"}`;
+      const child = row.parent_run_id ? `  child of ${row.parent_run_id}` : "";
+      const stopped = row.stopped_by ? `  stopped: ${row.stopped_by}` : "";
+      console.log(`${row.started_at}  ${row.status.padEnd(8)} ${String(row.steps).padStart(2)} steps  ${who}  ${row.id}${child}${stopped}`);
     }
     return 0;
   }
@@ -184,6 +187,11 @@ async function main(): Promise<number> {
     console.log(`providers  ${providers.length === 0 ? "none configured" : ""}`);
     for (const line of providers) console.log(`  ${line}`);
     console.log(`egress     ${egressHosts(config).join(", ") || "no model host"}`);
+    const sub = config.subagents;
+    console.log(
+      `subagents  worker role ${sub.workerRole}, depth ${sub.maxDepth}, ${sub.maxConcurrent} at once, ` +
+        `${sub.maxPerJob} per job, $${sub.jobSpendCeilingUsd}/job, $${sub.daySpendCeilingUsd}/day`,
+    );
     console.log(`runtime    bun ${Bun.version} on ${process.platform}/${process.arch}`);
     return 0;
   }

@@ -150,3 +150,9 @@ The next rung exists. A microVM has its own kernel, and Firecracker publishes a 
 Three options: deliver it once, late, with the delay stated; replay every missed fire in order; or collapse a cadence wake into one run. Replay is the one that surprises people, because twenty missed "check the build" fires arrive as twenty runs and twenty messages. Collapsing is the right answer for cadence wakes and wrong for a one-off reminder, which is why the kind of wake decides.
 
 **Default: deliver once, late, with the delay stated, and collapse cadence wakes into a single run. Pending wakes capped at 20, oldest dropped with a note.**
+
+## 25. Should a child's medium-tier calls ask at the keyboard?
+
+Eva's own medium-tier calls are auto at the keyboard (`approvals.mediumAtKeyboard`). A child is a different thing: a narrow job, often started from the phone, and its card is cheap to answer. Auto is what the tier table says; ask is the tightening.
+
+**Default: ask for children (`subagents.childMediumAtKeyboard: "ask"`), auto for eva. If the cards turn out to be noise on a task he runs often, the knob is one line, and it is per config rather than per child.**

@@ -30,6 +30,13 @@ export type AskOptions = {
   onEvent?: (event: AgentEvent) => void;
   conversationId?: string;
   modelOptions?: ModelOptions;
+  /**
+   * Which role answers. Config owns the role to model mapping, so a child run
+   * asks for "worker" and never for a model.
+   */
+  role?: string;
+  /** Set on a child run, so the audit trail keeps the parent link. */
+  parentRunId?: string;
 };
 
 export type AgentEvent =
@@ -51,14 +58,15 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
   const conversationId = options.conversationId ?? createConversation(db, options.policy.channel, prompt.slice(0, 60));
   recordMessage(db, { conversationId, role: "user", content: prompt });
 
-  const runId = startRun(db, conversationId);
+  const role = options.role ?? "chat";
+  const runId = startRun(db, conversationId, { role, parentRunId: options.parentRunId });
   options.onEvent?.({ type: "run", runId });
 
   // A provider error can echo the request back, headers included. Nothing that
   // reaches the log, the run row or the fallback event passes through unscrubbed.
   const redact = createRedactor(config);
 
-  const chain = roleChain(config, "chat");
+  const chain = roleChain(config, role);
   let lastError: Error | undefined;
 
   for (const [index, ref] of chain.entries()) {
@@ -136,6 +144,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       finishRun(db, runId, {
         status: "ok",
         model: ref,
+        role,
         steps,
         tokensIn: usage.inputTokens ?? 0,
         tokensOut: usage.outputTokens ?? 0,
@@ -151,6 +160,6 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
     }
   }
 
-  finishRun(db, runId, { status: "error", error: lastError?.message ?? "no model answered" });
+  finishRun(db, runId, { status: "error", role, error: lastError?.message ?? "no model answered" });
   throw lastError ?? new Error("no model in the chain answered");
 }
