@@ -4,6 +4,8 @@ Six milestones. Each one ends with something I can actually use, and an acceptan
 
 ## M0 - Skeleton and model layer
 
+**Status: built 10 December 2026.** `bun install`, `bun test` (46 tests) and `bun run typecheck` all pass on Bun 1.4.5 with no Node installed. What is proven and what is not: the loop, the fallback and the recording are proven against the stub provider; a real provider hop has not been run, because there is no API key on this machine yet. The fallback is exercised by a provider that throws on purpose, not by a real 401.
+
 Scope: Bun workspace (`bun install`, `bun.lock`), TypeScript, zod config, `packages/core` with a chat loop, `roles.chat` with one provider and one fallback, our own retry wrapper and `http.fetch`. A CLI that streams a reply.
 
 Done when:
@@ -15,6 +17,8 @@ Done when:
 - The AI SDK's own path (streaming, one tool call, one provider hop and one fallback hop) runs under Bun, since the vendor documents no Bun support for it and this milestone is where that claim is either true or not.
 
 ## M1 - Tools and the policy engine
+
+**Status: built 10 December 2026.** The tier table, the engine, the five tools, the approval card and the audit trail all run, and the PTY test passes through `Bun.Terminal` (`isatty()` true for the child, `tty` reports `/dev/pts/...`, a timeout kills it and reports 124). Proven: refusals that no approval can lift, the deny-beats-ask-beats-auto order, a denied write leaving the file untouched, an approved write recording who approved it, and every tool call landing in SQLite. Not proven: a model choosing those tools from a natural-language request on its own, which needs a real provider and is the first thing to check when a key is available.
 
 Scope: `packages/tools` with `fs.list`, `fs.read`, `fs.write`, `system.info`, `shell.exec`. A `policy.ts` with the tier table. Approval prompts on the CLI. The audit trail in `tool_calls` and `approvals`.
 

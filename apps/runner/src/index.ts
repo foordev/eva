@@ -1,0 +1,252 @@
+#!/usr/bin/env bun
+/**
+ * The CLI. This is the M1 surface: one process, no relay, no UI. It loads the
+ * config, opens the database, wires the approval card to the terminal and runs
+ * the loop.
+ *
+ *   eva chat "what is in this directory"     one shot
+ *   eva chat                                 a small REPL
+ *   eva tools                                the registry and its tiers
+ *   eva runs                                 the last runs, from SQLite
+ *   eva status                               what config and workspace it found
+ */
+import { mkdirSync } from "node:fs";
+import { createInterface, type Interface } from "node:readline/promises";
+import { ConfigError, expandHome, loadConfig, type EvaConfig } from "@eva/config";
+import { ask, type ApprovalRequest, type Approver } from "@eva/core";
+import { openDatabase, runsSummary, type EvaDatabase } from "@eva/memory";
+import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
+
+type Flags = {
+  config?: string;
+  stub: boolean;
+  askMedium: boolean;
+  json: boolean;
+  help: boolean;
+};
+
+function parseFlags(argv: string[]): { flags: Flags; rest: string[] } {
+  const flags: Flags = { stub: false, askMedium: false, json: false, help: false };
+  const rest: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] ?? "";
+    if (arg === "--config") {
+      flags.config = argv[index + 1];
+      index += 1;
+    } else if (arg === "--stub") {
+      flags.stub = true;
+    } else if (arg === "--ask-medium") {
+      flags.askMedium = true;
+    } else if (arg === "--json") {
+      flags.json = true;
+    } else if (arg === "--help" || arg === "-h") {
+      flags.help = true;
+    } else {
+      rest.push(arg);
+    }
+  }
+  return { flags, rest };
+}
+
+function help(): void {
+  console.log(`eva - personal agent, M1 surface
+
+  eva chat [prompt] [--stub] [--ask-medium] [--config path]
+  eva tools
+  eva runs [--json]
+  eva status
+
+Flags
+  --stub         use the stub provider in the config (no API key, no network)
+  --ask-medium   ask for approval on medium-tier calls too, not just high
+  --config path  load this config instead of ./eva.config.ts
+  --json         machine-readable output where it applies`);
+}
+
+function buildPolicy(config: EvaConfig, flags: Flags): PolicyContext {
+  return {
+    channel: "cli",
+    workspaceRoot: expandHome(config.workspaceRoot),
+    mediumAtKeyboard: flags.askMedium ? "ask" : config.approvals.mediumAtKeyboard,
+    shellAllowlist: config.shell.allowlist,
+  };
+}
+
+/**
+ * Lines from stdin, buffered. readline drops a line that arrives before anyone
+ * asks for it, which breaks piped input and a fast typist alike; this keeps the
+ * order and hands each line to whoever asks next.
+ */
+class LineQueue {
+  private readonly lines: string[] = [];
+  private readonly waiters: Array<(line: string | null) => void> = [];
+  private closed = false;
+
+  constructor(rl: Interface) {
+    rl.on("line", (line: string) => {
+      const waiter = this.waiters.shift();
+      if (waiter) waiter(line);
+      else this.lines.push(line);
+    });
+    rl.on("close", () => {
+      this.closed = true;
+      for (const waiter of this.waiters.splice(0)) waiter(null);
+    });
+  }
+
+  next(promptText: string): Promise<string | null> {
+    if (promptText) process.stdout.write(promptText);
+    const buffered = this.lines.shift();
+    if (buffered !== undefined) return Promise.resolve(buffered);
+    if (this.closed) return Promise.resolve(null);
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+}
+
+/**
+ * The approval card. It shows the literal input, not a summary of it. No answer
+ * is a deny: an approval has to be given, never inferred from silence.
+ */
+function terminalApprover(lines: LineQueue): Approver {
+  return async (request: ApprovalRequest) => {
+    console.log("");
+    console.log(`  approval needed: ${request.tool}  [${request.tier}]`);
+    console.log(`  why: ${request.reason}`);
+    console.log(`  rule: ${request.rule}`);
+    console.log(`  input: ${JSON.stringify(request.input ?? {}, null, 2)}`);
+    const answer = await lines.next("  allow this? [y/N] ");
+    if (answer === null) {
+      console.log("  no answer on stdin, treated as a deny");
+      return { approved: false, by: "cli:no-answer" };
+    }
+    return { approved: /^y(es)?$/i.test(answer.trim()), by: "cli:keyboard" };
+  };
+}
+
+/** A representative input per tool, only to show a tier in `eva tools`. */
+function sampleInput(tool: string): Record<string, unknown> {
+  switch (tool) {
+    case "fs.list":
+    case "fs.read":
+      return { path: "notes/todo.md" };
+    case "fs.write":
+      return { path: "notes/todo.md", content: "x" };
+    case "shell.exec":
+      return { argv: ["git", "status", "--short"] };
+    default:
+      return {};
+  }
+}
+
+async function main(): Promise<number> {
+  const [command = "chat", ...argv] = process.argv.slice(2);
+  const { flags, rest } = parseFlags(argv);
+  if (flags.help || command === "help" || command === "--help") {
+    help();
+    return 0;
+  }
+
+  const config = await loadConfig(flags.config);
+  const workspaceRoot = expandHome(config.workspaceRoot);
+  mkdirSync(workspaceRoot, { recursive: true });
+  const db: EvaDatabase = openDatabase(expandHome(config.database));
+  const policy = buildPolicy(config, flags);
+
+  if (command === "tools") {
+    for (const name of KNOWN_TOOLS) {
+      const verdict = evaluate(name, sampleInput(name), policy);
+      console.log(`${name.padEnd(12)} ${verdict.tier.padEnd(7)} ${verdict.decision.padEnd(5)} ${verdict.reason}`);
+    }
+    return 0;
+  }
+
+  if (command === "runs") {
+    const rows = runsSummary(db, 10);
+    if (flags.json) {
+      console.log(JSON.stringify(rows, null, 2));
+      return 0;
+    }
+    if (rows.length === 0) console.log("no runs yet");
+    for (const row of rows) {
+      console.log(`${row.started_at}  ${row.status.padEnd(8)} ${String(row.steps).padStart(2)} steps  ${row.model ?? "-"}  ${row.id}`);
+    }
+    return 0;
+  }
+
+  if (command === "status") {
+    console.log(`workspace  ${workspaceRoot}`);
+    console.log(`database   ${expandHome(config.database)}`);
+    console.log(`roles      ${Object.keys(config.roles).join(", ")}`);
+    console.log(`chat model ${config.roles.chat?.model ?? "(missing)"} fallback: ${config.roles.chat?.fallback.join(", ") || "none"}`);
+    console.log(`approvals  medium at keyboard: ${policy.mediumAtKeyboard}`);
+    console.log(`shell      ${config.shell.allowlist.join(" ")}`);
+    console.log(`runtime    bun ${Bun.version} on ${process.platform}/${process.arch}`);
+    return 0;
+  }
+
+  if (command !== "chat") {
+    console.error(`unknown command "${command}". Try: eva --help`);
+    return 2;
+  }
+
+  if (flags.stub) {
+    config.roles.chat = { model: "stub/echo", fallback: [] };
+  }
+
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) });
+  const lines = new LineQueue(rl);
+  const approve = terminalApprover(lines);
+  const prompt = rest.join(" ").trim();
+
+  try {
+    if (prompt) {
+      const result = await ask(
+        { config, db, approve, policy, onText: (delta) => process.stdout.write(delta) },
+        prompt,
+      );
+      process.stdout.write("\n");
+      for (const call of result.toolCalls) {
+        const who = call.approvedBy ? ` approved by ${call.approvedBy}` : "";
+        console.log(`  [${call.tool} ${call.status} ${call.rule}${who}]`);
+      }
+      console.log(`  [model ${result.model}, ${result.steps} steps, run ${result.runId}]`);
+      return 0;
+    }
+
+    console.log(`eva - ${config.roles.chat?.model ?? "no model"} - workspace ${workspaceRoot}`);
+    console.log("type a message, or \"exit\"");
+    let conversationId: string | undefined;
+    for (;;) {
+      const raw = await lines.next("\nyou> ");
+      if (raw === null) break;
+      const line = raw.trim();
+      if (!line) continue;
+      if (line === "exit" || line === "quit") break;
+      process.stdout.write("eva> ");
+      const result = await ask(
+        { config, db, approve, policy, conversationId, onText: (delta) => process.stdout.write(delta) },
+        line,
+      );
+      conversationId = result.conversationId;
+      process.stdout.write("\n");
+      for (const call of result.toolCalls) {
+        const who = call.approvedBy ? ` approved by ${call.approvedBy}` : "";
+        console.log(`  [${call.tool} ${call.status} ${call.rule}${who}]`);
+      }
+    }
+    return 0;
+  } finally {
+    rl.close();
+  }
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((error: unknown) => {
+    if (error instanceof ConfigError) {
+      console.error(`config error: ${error.message}`);
+    } else {
+      console.error(`eva failed: ${(error as Error).message}`);
+    }
+    process.exit(1);
+  });

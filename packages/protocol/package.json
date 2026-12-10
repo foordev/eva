@@ -1,0 +1,11 @@
+{
+  "name": "@eva/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Shared zod schemas for every boundary: run events, tool calls, approvals.",
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

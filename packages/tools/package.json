@@ -1,0 +1,12 @@
+{
+  "name": "@eva/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Tool definitions, the approval tier table and the policy engine.",
+  "dependencies": {
+    "zod": "^4.0.0",
+    "@eva/protocol": "workspace:*"
+  }
+}

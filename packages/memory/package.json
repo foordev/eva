@@ -1,0 +1,11 @@
+{
+  "name": "@eva/memory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "SQLite schema, migrations and the audit queries.",
+  "dependencies": {
+    "@eva/protocol": "workspace:*"
+  }
+}

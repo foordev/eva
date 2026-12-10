@@ -2,13 +2,74 @@
 
 A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **planning**. Version 0 of the plan, agreed 10 December 2026. No code yet, on purpose.
+Status: **backbone built**. M0 (skeleton, config, model layer) and M1 (tool loop, approval tiers, CLI) are in the repo with passing acceptance tests. Everything past M1 is still plan, in [PLAN.md](PLAN.md).
 
 ## Start here
 
 **[PLAN.md](PLAN.md)** - the seven decisions, one page: reach, channel, models, approval, integrations, memory, and what runs on the laptop.
 
 Everything below is the working out behind those seven.
+
+## Run it
+
+Bun 1.4 or newer is the only prerequisite. Node is not installed, not required
+and not used.
+
+```
+bun install
+bun test                 # 46 tests: policy, PTY, database, loop, CLI. No keys, no network.
+bun run typecheck
+
+bun run chat "list files"                 # one shot
+bun run chat                              # a small REPL
+bun run apps/runner/src/index.ts tools    # the registry with its tiers
+bun run apps/runner/src/index.ts status   # config, workspace, runtime
+bun run apps/runner/src/index.ts runs     # the audit trail, out of SQLite
+
+bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner   # one binary
+```
+
+**No API key is needed to try it.** The shipped `eva.config.ts` points
+`roles.chat` at the `stub` provider, which is a real AI SDK language model with a
+deterministic script, so the loop, the tools, the tiers and the audit trail are
+all exercised without a network call. To use a real model, put a key in `.env`
+and change one line:
+
+```ts
+roles: { chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] } }
+```
+
+**What an approval looks like.** Reads inside the workspace run free. A write
+inside the workspace is medium and runs at the keyboard, asks from a remote
+channel. Anything outside the workspace, and any command not on the allowlist,
+is high: it stops and shows the literal input, and a plain Enter is a deny.
+
+```
+$ bun run chat "run hostname"
+  approval needed: shell.exec  [high]
+  why: Runs hostname, which is not on the allowlist.
+  rule: shell.unknown
+  input: { "argv": ["hostname"] }
+  allow this? [y/N] y
+  [shell.exec ok shell.unknown approved by cli:keyboard]
+```
+
+Refused outright, whatever anyone approves: `sudo`, a shell string like
+`bash -c`, `rm -rf /`, writing a `.env`, and any path under `~/.ssh`, `~/.aws`,
+`~/.config/gh`, `~/.gnupg`, `~/.config/gcloud` or the keyring.
+
+## Layout
+
+```
+apps/runner/       the CLI: config, database, approval card, loop
+apps/relay/        M2. placeholder
+apps/ui/           M4. placeholder
+packages/core/     model resolution, fallback, the agent loop, the tool bridge
+packages/tools/    tool definitions, the tier table and the policy engine
+packages/config/   eva.config.ts schema, env loading, secret resolution
+packages/memory/   SQLite schema, migrations, the audit queries
+packages/protocol/ zod shapes shared across every boundary
+```
 
 ## Reference
 

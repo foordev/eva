@@ -1,0 +1,23 @@
+{
+  "name": "eva",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/runner",
+    "packages/*"
+  ],
+  "scripts": {
+    "chat": "bun run apps/runner/src/index.ts chat",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "dev": "bun run apps/runner/src/index.ts chat",
+    "build": "bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@eva/config": "workspace:*"
+  }
+}

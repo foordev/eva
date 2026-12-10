@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "lib": [
+      "ESNext"
+    ],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "allowJs": true,
+    "types": [
+      "bun"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "@eva/protocol": [
+        "packages/protocol/src/index.ts"
+      ],
+      "@eva/config": [
+        "packages/config/src/index.ts"
+      ],
+      "@eva/tools": [
+        "packages/tools/src/index.ts"
+      ],
+      "@eva/memory": [
+        "packages/memory/src/index.ts"
+      ],
+      "@eva/core": [
+        "packages/core/src/index.ts"
+      ]
+    },
+    "baseUrl": "."
+  },
+  "include": [
+    "apps/**/*.ts",
+    "packages/**/*.ts"
+  ]
+}

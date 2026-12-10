@@ -1,0 +1,19 @@
+{
+  "name": "@eva/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Agent loop, model routing, prompt assembly, run recording.",
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/openai": "^4.0.133",
+    "@ai-sdk/openai-compatible": "^3.0.103",
+    "@eva/config": "workspace:*",
+    "@eva/memory": "workspace:*",
+    "@eva/protocol": "workspace:*",
+    "@eva/tools": "workspace:*",
+    "ai": "latest",
+    "zod": "^4.0.0"
+  }
+}

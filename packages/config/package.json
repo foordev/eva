@@ -1,0 +1,11 @@
+{
+  "name": "@eva/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "eva.config.ts schema, env loading and secret resolution.",
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@eva/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "bin": {
+    "eva": "src/index.ts"
+  },
+  "dependencies": {
+    "@eva/core": "workspace:*",
+    "@eva/config": "workspace:*",
+    "@eva/tools": "workspace:*",
+    "@eva/memory": "workspace:*",
+    "@eva/protocol": "workspace:*"
+  }
+}

@@ -1,0 +1,182 @@
+/**
+ * The tier table and the engine that reads it.
+ *
+ * The rule the whole design rests on: the model proposes, this decides. Nothing
+ * a model says can raise a tier, and nothing a tool's input claims about itself
+ * is trusted. Deny beats ask beats auto.
+ */
+import { homedir } from "node:os";
+import { isAbsolute, resolve, sep } from "node:path";
+import type { Channel, Decision, PolicyVerdict, ToolTier } from "@eva/protocol";
+
+export type PolicyContext = {
+  channel: Channel;
+  /** Absolute path. Nothing outside it is touched without an approval. */
+  workspaceRoot: string;
+  /** The table says medium is auto at the keyboard. This can tighten it to ask. */
+  mediumAtKeyboard: "auto" | "ask";
+  shellAllowlist: string[];
+};
+
+export type PolicyInput = Record<string, unknown>;
+
+/** Paths the agent may never read or write, whatever anyone approves. */
+export const DENIED_PATHS = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.gnupg",
+  "~/.config/gh",
+  "~/.config/gcloud",
+  "~/.local/share/keyrings",
+];
+
+const deny = (rule: string, reason: string): PolicyVerdict => ({
+  tier: "denied",
+  decision: "deny",
+  rule,
+  reason,
+});
+
+const decide = (tier: ToolTier, ctx: PolicyContext, rule: string, reason: string): PolicyVerdict => {
+  let decision: Decision;
+  switch (tier) {
+    case "low":
+      decision = "auto";
+      break;
+    case "medium":
+      decision =
+        ctx.channel === "remote" ? "ask" : ctx.mediumAtKeyboard === "ask" ? "ask" : "auto";
+      break;
+    case "high":
+      decision = "ask";
+      break;
+    case "denied":
+      decision = "deny";
+      break;
+  }
+  return { tier, decision, rule, reason };
+};
+
+const expand = (path: string): string =>
+  path === "~" ? homedir() : path.startsWith("~/") ? homedir() + path.slice(1) : path;
+
+const isInside = (root: string, candidate: string): boolean => {
+  const rel = candidate === root ? "" : candidate.slice(root.length + 1);
+  return (candidate === root || candidate.startsWith(root + sep)) && !rel.startsWith("..");
+};
+
+export type PathVerdict = {
+  /** Absolute, normalised path. */
+  absolute: string;
+  insideWorkspace: boolean;
+  denied: boolean;
+  deniedBy?: string;
+};
+
+/** Where a tool's path argument really points, and whether it is allowed at all. */
+export function inspectPath(path: unknown, ctx: PolicyContext): PathVerdict {
+  if (typeof path !== "string" || path.length === 0) {
+    return { absolute: "", insideWorkspace: false, denied: true, deniedBy: "path.missing" };
+  }
+  const absolute = resolve(ctx.workspaceRoot, expand(path));
+  const deniedBy = DENIED_PATHS.map(expand).find(
+    (deniedPath) => absolute === deniedPath || absolute.startsWith(deniedPath + sep),
+  );
+  return {
+    absolute,
+    insideWorkspace: isInside(ctx.workspaceRoot, absolute),
+    denied: deniedBy !== undefined,
+    ...(deniedBy ? { deniedBy } : {}),
+  };
+}
+
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "ksh"]);
+const PRIVILEGE = new Set(["sudo", "su", "doas", "pkexec"]);
+
+const baseName = (command: string): string => command.split("/").pop() ?? command;
+
+/** Every shell check that has no exceptions, run before any tier is assigned. */
+function inspectShell(input: PolicyInput): PolicyVerdict | undefined {
+  const argv = input.argv;
+  if (!Array.isArray(argv) || argv.length === 0 || argv.some((part) => typeof part !== "string")) {
+    return deny("shell.argv", "shell.exec needs a non-empty argv array of strings.");
+  }
+  const parts = argv as string[];
+  const command = baseName(parts[0] ?? "");
+  if (PRIVILEGE.has(command) || parts.some((part) => PRIVILEGE.has(baseName(part)))) {
+    return deny("shell.privilege", "Privilege escalation is never allowed, and no approval can allow it.");
+  }
+  if (SHELLS.has(command) && parts.some((part) => part === "-c" || part.startsWith("-c"))) {
+    return deny(
+      "shell.string",
+      "Shell strings are refused: commands run as an argv array so the policy engine sees every word.",
+    );
+  }
+  const removesRoot = parts.some((part, index) => {
+    if (baseName(part) !== "rm") return false;
+    const flags = parts.slice(index + 1).filter((next) => next.startsWith("-"));
+    const targets = parts.slice(index + 1).filter((next) => !next.startsWith("-"));
+    const recursive = flags.some((flag) => flag.includes("r") || flag.includes("R"));
+    return recursive && targets.some((target) => target === "/" || target === "/*");
+  });
+  if (removesRoot) {
+    return deny("shell.rm-root", "Recursive delete of the filesystem root is refused, whatever is approved.");
+  }
+  return undefined;
+}
+
+/**
+ * The one entry point. `tool` is the registry name, `input` is the model's
+ * arguments. The verdict is the whole answer: tier, decision, rule and reason.
+ */
+export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): PolicyVerdict {
+  switch (tool) {
+    case "system.info":
+      return decide("low", ctx, "system.info", "Reads a few facts about the machine.");
+
+    case "fs.list": {
+      const path = inspectPath(input.path ?? ".", ctx);
+      if (path.denied) return deny(path.deniedBy ?? "path.denied", `${input.path} is on the never-touch list.`);
+      return path.insideWorkspace
+        ? decide("low", ctx, "fs.list.workspace", "Lists a directory inside the workspace.")
+        : decide("high", ctx, "fs.list.outside", `Lists ${path.absolute}, which is outside the workspace.`);
+    }
+
+    case "fs.read": {
+      const path = inspectPath(input.path, ctx);
+      if (path.denied) return deny(path.deniedBy ?? "path.denied", `${input.path} is on the never-touch list.`);
+      return path.insideWorkspace
+        ? decide("low", ctx, "fs.read.workspace", "Reads a file inside the workspace.")
+        : decide("high", ctx, "fs.read.outside", `Reads ${path.absolute}, which is outside the workspace.`);
+    }
+
+    case "fs.write": {
+      const path = inspectPath(input.path, ctx);
+      if (path.denied) {
+        return deny(path.deniedBy ?? "path.denied", `${input.path} is on the never-touch list.`);
+      }
+      if (path.absolute.endsWith(`${sep}.env`) || path.absolute.includes(`${sep}.env${sep}`)) {
+        return deny("fs.write.dotenv", "Writing a .env file is refused: secrets do not belong in the workspace.");
+      }
+      return path.insideWorkspace
+        ? decide("medium", ctx, "fs.write.workspace", `Writes ${path.absolute} inside the workspace.`)
+        : decide("high", ctx, "fs.write.outside", `Writes ${path.absolute}, which is outside the workspace.`);
+    }
+
+    case "shell.exec": {
+      const hard = inspectShell(input);
+      if (hard) return hard;
+      const command = baseName(String((input.argv as string[])[0]));
+      return ctx.shellAllowlist.includes(command)
+        ? decide("medium", ctx, "shell.allowlisted", `Runs ${command}, which is on the allowlist.`)
+        : decide("high", ctx, "shell.unknown", `Runs ${command}, which is not on the allowlist.`);
+    }
+
+    default:
+      return deny("tool.unknown", `No tool named ${tool} is in the registry, so nothing may run it.`);
+  }
+}
+
+/** Every tool the registry knows, for `eva tools` and for the tests. */
+export const KNOWN_TOOLS = ["fs.list", "fs.read", "fs.write", "system.info", "shell.exec"] as const;
+export type KnownTool = (typeof KNOWN_TOOLS)[number];
