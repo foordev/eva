@@ -150,6 +150,7 @@ packages/protocol/ zod shapes shared across every boundary
 | [reference/05-presence.md](reference/05-presence.md) | Two reference reels read frame by frame, the presence layer, and the visual language we adopted from the second one |
 | [reference/06-linux-runner.md](reference/06-linux-runner.md) | CachyOS and Hyprland specifics: Bun, systemd, input and capture, the three coordinate spaces, packaging |
 | [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
+| [reference/09-voice.md](reference/09-voice.md) | Where voice runs: local recognition, local or chosen voice out, the phone case and its bill |
 | [reference/08-memory-and-self-improvement.md](reference/08-memory-and-self-improvement.md) | Writing as it goes instead of at shutdown, what it learns as a growing file, and the leash on changing its own code |
 | [VERIFICATION.md](VERIFICATION.md) | The verification record: one row per load-bearing claim, its verdict and its primary source, and the log of every doc edit a verdict forced |
 

@@ -169,7 +169,7 @@ is not, against the list below:
 | The first line of a session greets me by name | Not built. The wake line is a page-load greeting, and it needs the last thread, which the page does not read yet |
 | `waiting_approval` cannot be talked out of: the orb stays amber while a card is pending | Built, and tested: the state comes from the card's existence, not from the page's guess |
 | Killing the runner moves the page to `offline` within two seconds | Built: a heartbeat every second, and a watchdog that treats two seconds of silence as offline |
-| Push to talk, barge-in, the mic permission path | Not built |
+| Push to talk, barge-in, the mic permission path | Not built. The split is decided and written down in [09-voice](09-voice.md): recognition is local (whisper.cpp), voice out is local by default with a hosted voice as his choice |
 | A card approved from the page records `by: "ui:keyboard"`; a foreign origin, missing token, wrong hash and a replayed id are each refused | Built, and tested in `apps/runner/test/page.test.ts` |
 | The dashboard writes a key and never returns it | Built earlier, unchanged |
 | The runner binds 127.0.0.1 only, and the dashboard has no approval routes | Built: two servers, two tokens, two contracts |

@@ -61,6 +61,12 @@ A hosted voice (ElevenLabs, OpenAI, Google) sounds better and costs per characte
 
 **Default: hosted for the main voice, local as the offline fallback**, behind one `roles.voice` entry so swapping is a config edit.
 
+**Settled on 10 December 2026, in one direction only.** Speech in is local, not a
+default but a rule: a hosted recogniser receives a recording of the room, and the
+local path exists, so it is refused rather than offered as a fallback. Speech out
+stays the question above, because it carries words rather than audio. Detail in
+[09-voice](09-voice.md).
+
 ## 10. How much does the orb matter?
 
 It can be a small state line in the local UI, or the whole window like the reference. The second is a much bigger design job and does not make the agent more useful.
