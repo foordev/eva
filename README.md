@@ -17,7 +17,7 @@ and not used.
 
 ```
 bun install
-bun test                 # 57 tests: policy, PTY, database, loop, providers, CLI. No keys, no network.
+bun test                 # 70 tests: policy, PTY, database, loop, providers, secrets, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -25,6 +25,9 @@ bun run chat                              # a small REPL
 bun run apps/runner/src/index.ts tools    # the registry with its tiers
 bun run apps/runner/src/index.ts status   # config, workspace, runtime
 bun run apps/runner/src/index.ts runs     # the audit trail, out of SQLite
+bun run apps/runner/src/index.ts ui       # the local dashboard for pasting keys, 127.0.0.1
+bun run apps/runner/src/index.ts secret list
+bun run apps/runner/src/index.ts secrets  # who set which secret, and from where
 
 bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner   # one binary
 ```
@@ -38,6 +41,18 @@ and change one line:
 ```ts
 roles: { chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] } }
 ```
+
+**Keys go in the keyring, not in a file.** Paste them into the dashboard (`eva ui` prints a
+loopback link with a one-time token) or set them from the shell, and a config that says
+`env:OPENAI_API_KEY` picks them up with no change:
+
+```
+read -rs KEY; printf %s "$KEY" | bun run apps/runner/src/index.ts secret set OPENAI_API_KEY
+```
+
+The dashboard is write-only: it shows a name as set or missing and never returns a value.
+`eva status` shows which providers have a key and where the store lives. On a machine with
+no Secret Service running it falls back to an encrypted file and says so.
 
 **Anything that speaks the OpenAI shape is a config block, not a code change.**
 Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter or a gateway all look

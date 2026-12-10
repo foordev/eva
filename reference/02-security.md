@@ -106,6 +106,8 @@ Every other surface in this product reads secrets that already exist. The dashbo
 - **One audit path.** A write is `secrets.write`, high tier, through the same policy engine and the same approval path as any other tool call, plus a `secrets` row naming the secret, the action, the surface (`cli` or `ui`), who and when. Never the value.
 - **No approvals, ever.** The page has no approval routes. Approvals stay on the phone and in the CLI, because a browser page is the easiest thing to draw a convincing fake card into.
 
+**The floor, when there is no keyring.** On a machine with no Secret Service running, the store falls back to an encrypted file: AES-256-GCM with a 32-byte key file beside it, both mode 0600. Be clear about what that is worth. It protects a copied secrets file, an accidental commit and a backup that escapes. It does not protect against someone who already has the account, because the key is right there. `eva status` names the store in use so this is never a surprise, and the keyring is the answer when there is one.
+
 What this does not buy: a compromised browser profile or a keylogger on the machine still gets what he types, and no design at this layer changes that. It buys that a random page cannot, and that the value never comes back out of the system afterwards.
 
 ## The sandbox model

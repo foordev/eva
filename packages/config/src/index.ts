@@ -21,9 +21,18 @@ export type ProviderKind = BuiltInProvider | "openai-compatible";
 const SecretRef = z
   .string()
   .regex(
-    /^env:[A-Za-z_][A-Za-z0-9_]*$/,
-    'must be a reference like "env:DEEPSEEK_API_KEY", never the key itself',
+    /^(env|keyring):[A-Za-z_][A-Za-z0-9_]*$/,
+    'must be a reference like "env:DEEPSEEK_API_KEY" or "keyring:OPENAI_API_KEY", never the key itself',
   );
+
+/**
+ * The little bit of the secret store config needs: reading a value by name. The
+ * store itself lives in @eva/secrets, so config stays dependency free.
+ */
+export type SecretSource = {
+  get(name: string): string | undefined;
+  has(name: string): boolean;
+};
 
 export const ProviderSchema = z.object({
   /**
@@ -244,12 +253,17 @@ export function egressHosts(config: EvaConfig): string[] {
  * Collected from the environment through the config's `env:NAME` references, so
  * the config file itself still holds no secret.
  */
-export function secretValues(config: EvaConfig): Array<{ name: string; value: string }> {
+export function secretValues(
+  config: EvaConfig,
+  store?: SecretSource,
+): Array<{ name: string; value: string }> {
   const found = new Map<string, string>();
   for (const entry of Object.values(config.providers)) {
-    if (entry.apiKey?.startsWith("env:")) {
-      const name = entry.apiKey.slice(4);
-      const value = process.env[name];
+    if (entry.apiKey) {
+      const name = entry.apiKey.slice(entry.apiKey.indexOf(":") + 1);
+      const value = entry.apiKey.startsWith("keyring:")
+        ? store?.get(name)
+        : (process.env[name] ?? store?.get(name));
       if (value && value.length >= 6) found.set(name, value);
     }
     for (const [header, value] of Object.entries(entry.headers ?? {})) {
@@ -262,8 +276,8 @@ export function secretValues(config: EvaConfig): Array<{ name: string; value: st
 }
 
 /** Scrubs every known secret, plus anything shaped like a bearer token or a key. */
-export function createRedactor(config: EvaConfig): (text: string) => string {
-  const secrets = secretValues(config);
+export function createRedactor(config: EvaConfig, store?: SecretSource): (text: string) => string {
+  const secrets = secretValues(config, store);
   return (text) => {
     let out = text;
     for (const { name, value } of secrets) out = out.split(value).join(`[redacted:${name}]`);
@@ -274,15 +288,18 @@ export function createRedactor(config: EvaConfig): (text: string) => string {
 }
 
 /** One safe line per provider for `eva status`. Never includes a key. */
-export function describeProviders(config: EvaConfig): string[] {
+export function describeProviders(config: EvaConfig, store?: SecretSource): string[] {
   return Object.entries(config.providers).map(([name, entry]) => {
     const kind = providerKind(name, entry);
     const where = entry.baseURL ? new URL(entry.baseURL).host : kind;
-    const key = entry.apiKey
-      ? process.env[entry.apiKey.slice(4)]
-        ? "key set"
-        : "key missing"
-      : "no key";
+    let key = "no key";
+    if (entry.apiKey) {
+      const ref = entry.apiKey;
+      const secretName = ref.slice(ref.indexOf(":") + 1);
+      const inEnv = ref.startsWith("env:") && Boolean(process.env[secretName]);
+      const inStore = store?.has(secretName) ?? false;
+      key = inEnv ? "key set (env)" : inStore ? "key set (keyring)" : "key missing";
+    }
     const model = entry.modelId ? ` model ${entry.modelId}` : "";
     return `${name.padEnd(12)} ${kind.padEnd(18)} ${where} ${key}${model}`;
   });

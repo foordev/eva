@@ -14,6 +14,7 @@ import {
   startRun,
   type EvaDatabase,
 } from "@eva/memory";
+import type { SecretStore } from "@eva/secrets";
 import type { PolicyContext } from "@eva/tools";
 import { resolveModel, type ModelOptions } from "./models";
 import { SYSTEM_PROMPT } from "./prompt";
@@ -37,6 +38,8 @@ export type AskOptions = {
   role?: string;
   /** Set on a child run, so the audit trail keeps the parent link. */
   parentRunId?: string;
+  /** The secret store, so a key pasted into the dashboard is the key used. */
+  secrets?: SecretStore;
 };
 
 export type AgentEvent =
@@ -64,7 +67,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
 
   // A provider error can echo the request back, headers included. Nothing that
   // reaches the log, the run row or the fallback event passes through unscrubbed.
-  const redact = createRedactor(config);
+  const redact = createRedactor(config, options.secrets);
 
   const chain = roleChain(config, role);
   let lastError: Error | undefined;
@@ -91,7 +94,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
 
     let emitted = false;
     try {
-      const { model } = resolveModel(ref, config, options.modelOptions);
+      const { model } = resolveModel(ref, config, { ...options.modelOptions, secrets: options.secrets });
       // The SDK reports a provider failure through onError and ends the text
       // stream quietly, so without this a dead provider would look like an empty
       // answer recorded as a success.

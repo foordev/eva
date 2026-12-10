@@ -8,14 +8,21 @@
  *   eva chat                                 a small REPL
  *   eva tools                                the registry and its tiers
  *   eva runs                                 the last runs, from SQLite
- *   eva status                               what config and workspace it found
+ *   eva status
+  eva secret set NAME      read a value from stdin and store it (never as an argument)
+  eva secret list          names only, never a value
+  eva secret rm NAME       delete one
+  eva ui                   the local dashboard for pasting keys, on 127.0.0.1
+  eva secrets              who changed which secret, and from where                               what config and workspace it found
  */
 import { mkdirSync } from "node:fs";
 import { createInterface, type Interface } from "node:readline/promises";
 import { ConfigError, describeProviders, egressHosts, expandHome, loadConfig, type EvaConfig } from "@eva/config";
 import { ask, type ApprovalRequest, type Approver } from "@eva/core";
-import { openDatabase, runsSummary, type EvaDatabase } from "@eva/memory";
+import { openDatabase, recordSecretChange, runsSummary, secretsLog, type EvaDatabase } from "@eva/memory";
+import { openSecretStore, SecretError } from "@eva/secrets";
 import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
+import { startUi } from "./ui";
 
 type Flags = {
   config?: string;
@@ -55,6 +62,11 @@ function help(): void {
   eva tools
   eva runs [--json]
   eva status
+  eva secret set NAME      read a value from stdin and store it (never as an argument)
+  eva secret list          names only, never a value
+  eva secret rm NAME       delete one
+  eva ui                   the local dashboard for pasting keys, on 127.0.0.1
+  eva secrets              who changed which secret, and from where
 
 Flags
   --stub         use the stub provider in the config (no API key, no network)
@@ -138,6 +150,12 @@ function sampleInput(tool: string): Record<string, unknown> {
   }
 }
 
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of Bun.stdin.stream()) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8").replace(/\r?\n$/, "");
+}
+
 async function main(): Promise<number> {
   const [command = "chat", ...argv] = process.argv.slice(2);
   const { flags, rest } = parseFlags(argv);
@@ -147,10 +165,93 @@ async function main(): Promise<number> {
   }
 
   const config = await loadConfig(flags.config);
+  const store = openSecretStore();
   const workspaceRoot = expandHome(config.workspaceRoot);
   mkdirSync(workspaceRoot, { recursive: true });
   const db: EvaDatabase = openDatabase(expandHome(config.database));
   const policy = buildPolicy(config, flags);
+
+  if (command === "secret") {
+    const [action, name] = rest;
+    if (action === undefined || action === "list") {
+      const names = store.list();
+      if (names.length === 0) console.log(`no secrets in ${store.where()}`);
+      for (const entry of names) console.log(entry);
+      return 0;
+    }
+    if (action === "set") {
+      if (!name) {
+        console.error("usage: eva secret set NAME   (the value is read from stdin)");
+        return 2;
+      }
+      const value = await readStdin();
+      if (!value) {
+        console.error("no value on stdin. Try: read -rs KEY; printf %s \"$KEY\" | eva secret set " + name);
+        return 2;
+      }
+      try {
+        store.set(name, value);
+      } catch (error: unknown) {
+        if (error instanceof SecretError) {
+          console.error(`secret error: ${error.message}`);
+          return 2;
+        }
+        throw error;
+      }
+      recordSecretChange(db, { name, action: "set", surface: "cli" });
+      console.log(`set ${name} in ${store.where()}`);
+      return 0;
+    }
+    if (action === "rm" || action === "delete") {
+      if (!name) {
+        console.error("usage: eva secret rm NAME");
+        return 2;
+      }
+      store.delete(name);
+      recordSecretChange(db, { name, action: "delete", surface: "cli" });
+      console.log(`removed ${name}`);
+      return 0;
+    }
+    console.error(`unknown secret action "${action}". Try: set, list, rm`);
+    return 2;
+  }
+
+  if (command === "secrets") {
+    const rows = secretsLog(db, 20);
+    if (rows.length === 0) console.log("no secret changes recorded");
+    for (const row of rows) {
+      console.log(`${row.created_at}  ${row.action.padEnd(6)} ${row.surface.padEnd(3)} ${row.name.padEnd(24)} ${row.rule} by ${row.approved_by ?? "-"}`);
+    }
+    return 0;
+  }
+
+  if (command === "ui") {
+    const portFlag = rest.find((arg) => arg.startsWith("--port="));
+    const port = portFlag ? Number(portFlag.split("=")[1]) : 7788;
+    const expected = Object.values(config.providers)
+      .map((entry) => entry.apiKey)
+      .filter((ref): ref is string => Boolean(ref))
+      .map((ref) => ref.slice(ref.indexOf(":") + 1));
+    const ui = startUi({
+      store,
+      expected,
+      port,
+      onWrite: (change) => {
+        recordSecretChange(db, { name: change.name, action: change.action, surface: "ui" });
+      },
+    });
+    console.log(`dashboard  ${ui.url}`);
+    console.log(`store      ${store.where()}`);
+    console.log("open that link once. The token is in the fragment, so it never reaches a log.");
+    console.log("ctrl-c to stop.");
+    await new Promise<void>((resolve) => {
+      process.on("SIGINT", () => {
+        ui.stop();
+        resolve();
+      });
+    });
+    return 0;
+  }
 
   if (command === "tools") {
     for (const name of KNOWN_TOOLS) {
@@ -183,7 +284,8 @@ async function main(): Promise<number> {
     console.log(`chat model ${config.roles.chat?.model ?? "(missing)"} fallback: ${config.roles.chat?.fallback.join(", ") || "none"}`);
     console.log(`approvals  medium at keyboard: ${policy.mediumAtKeyboard}`);
     console.log(`shell      ${config.shell.allowlist.join(" ")}`);
-    const providers = describeProviders(config);
+    console.log(`secrets    ${store.where()}`);
+    const providers = describeProviders(config, store);
     console.log(`providers  ${providers.length === 0 ? "none configured" : ""}`);
     for (const line of providers) console.log(`  ${line}`);
     console.log(`egress     ${egressHosts(config).join(", ") || "no model host"}`);
@@ -213,7 +315,7 @@ async function main(): Promise<number> {
   try {
     if (prompt) {
       const result = await ask(
-        { config, db, approve, policy, onText: (delta) => process.stdout.write(delta) },
+        { config, db, approve, policy, secrets: store, onText: (delta) => process.stdout.write(delta) },
         prompt,
       );
       process.stdout.write("\n");
@@ -236,7 +338,7 @@ async function main(): Promise<number> {
       if (line === "exit" || line === "quit") break;
       process.stdout.write("eva> ");
       const result = await ask(
-        { config, db, approve, policy, conversationId, onText: (delta) => process.stdout.write(delta) },
+        { config, db, approve, policy, conversationId, secrets: store, onText: (delta) => process.stdout.write(delta) },
         line,
       );
       conversationId = result.conversationId;

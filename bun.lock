@@ -23,6 +23,7 @@
         "@eva/core": "workspace:*",
         "@eva/memory": "workspace:*",
         "@eva/protocol": "workspace:*",
+        "@eva/secrets": "workspace:*",
         "@eva/tools": "workspace:*",
       },
     },
@@ -43,6 +44,7 @@
         "@eva/config": "workspace:*",
         "@eva/memory": "workspace:*",
         "@eva/protocol": "workspace:*",
+        "@eva/secrets": "workspace:*",
         "@eva/tools": "workspace:*",
         "ai": "latest",
         "zod": "^4.0.0",
@@ -61,6 +63,10 @@
       "dependencies": {
         "zod": "^4.0.0",
       },
+    },
+    "packages/secrets": {
+      "name": "@eva/secrets",
+      "version": "0.0.0",
     },
     "packages/tools": {
       "name": "@eva/tools",
@@ -93,6 +99,8 @@
     "@eva/protocol": ["@eva/protocol@workspace:packages/protocol"],
 
     "@eva/runner": ["@eva/runner@workspace:apps/runner"],
+
+    "@eva/secrets": ["@eva/secrets@workspace:packages/secrets"],
 
     "@eva/tools": ["@eva/tools@workspace:packages/tools"],
 

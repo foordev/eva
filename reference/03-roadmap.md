@@ -114,7 +114,7 @@ Done when:
 - A Google account that has finished tool listing but not OAuth reads as `connected`, not authenticated, and the first `tools/call` 401 becomes a sign-in prompt instead of an error the model tries to explain.
 - No dynamic registration is attempted against Google: the client id and secret come from config, and a missing one fails with a message that names the fix.
 - A Google tool that needs elicitation still works on People, which has no `/mcp/v1self` fallback, and is refused with a reason when the client cannot do elicitation.
-- `eva secret set` writes a provider key into the keyring, `eva secret list` shows it as set, and the value appears in no file, no database row and no log line. Deleting it takes it back out.
+- `eva secret set` writes a provider key into the keyring, `eva secret list` shows it as set, and the value appears in no file, no database row and no log line. Deleting it takes it back out. **Built 10 December 2026, ahead of the milestone**, with the file backend proven by tests and the keyring backend unproven (no Secret Service on the build machine).
 - A secret write lands as a `secrets.write` tool call and a `secrets` row naming the secret, the action and the surface (`cli`), with no value in either.
 
 ## M3 - Memory and wakes
@@ -147,7 +147,7 @@ Done when:
 - Pressing the key while eva is speaking stops the audio immediately, aborts synthesis, and the state goes to `listening`.
 - With the microphone permission denied, the page says so once, the orb never enters `listening`, and the text box works.
 - A card approved from the page records `by: "ui:keyboard"`; a POST from another origin, a missing session token, a wrong card hash and a replayed id are each refused and leave the run blocked.
-- The dashboard writes a provider key into the keyring and shows it as set; the value is never returned by any route, and a reload does not show a masked version of it either.
+- The dashboard writes a provider key into the keyring and shows it as set; the value is never returned by any route, and a reload does not show a masked version of it either. **Built early on 10 December 2026** against the file backend; the rest of this list is still the acceptance test to run.
 - A write from another origin is refused: a page on a different port that POSTs with a valid body, a missing Origin, a missing `x-eva-session` token, or a `text/plain` content type each gets an empty 403 and writes nothing.
 - The runner binds 127.0.0.1 only, and there is no configuration that widens it; the relay has no route to the dashboard.
 - The dashboard has no approval routes: a pending approval cannot be granted from the page, only from the phone or the CLI.

@@ -14,10 +14,10 @@ import {
   ConfigError,
   providerKind,
   resolveModelRef,
-  resolveSecret,
   type EvaConfig,
   type ProviderConfig,
 } from "@eva/config";
+import { resolveKeyRef, type SecretStore } from "@eva/secrets";
 import { createStubModel, type StubScript } from "./stub-provider";
 
 export type ResolvedModel = { ref: string; model: LanguageModel };
@@ -25,6 +25,8 @@ export type ResolvedModel = { ref: string; model: LanguageModel };
 export type ModelOptions = {
   /** Scripted steps for the stub provider, used by the tests and the demo. */
   stubScript?: StubScript[];
+  /** Where `keyring:NAME` and unset `env:NAME` references are looked up. */
+  secrets?: SecretStore;
 };
 
 export function resolveModel(ref: string, config: EvaConfig, options: ModelOptions = {}): ResolvedModel {
@@ -38,7 +40,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
   }
 
   if (kind === "anthropic") {
-    const apiKey = resolveSecret(entry?.apiKey ?? "env:ANTHROPIC_API_KEY", label);
+    const apiKey = resolveKeyRef(entry?.apiKey ?? "env:ANTHROPIC_API_KEY", label, options.secrets);
     return {
       ref,
       model: createAnthropic({
@@ -50,7 +52,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
   }
 
   if (kind === "openai") {
-    const apiKey = resolveSecret(entry?.apiKey ?? "env:OPENAI_API_KEY", label);
+    const apiKey = resolveKeyRef(entry?.apiKey ?? "env:OPENAI_API_KEY", label, options.secrets);
     return {
       ref,
       model: createOpenAI({
@@ -69,7 +71,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
         `Built-in providers are: anthropic, openai, stub.`,
     );
   }
-  const apiKey = resolveSecret(entry.apiKey, label);
+  const apiKey = resolveKeyRef(entry.apiKey, label, options.secrets);
   const compatible = createOpenAICompatible({
     name: provider,
     baseURL: entry.baseURL,

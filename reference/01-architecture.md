@@ -288,7 +288,7 @@ One page, served by the runner on loopback, whose job is to write secrets into t
 
 **What it is.** A form per secret (provider key, GitHub token, integration client secret), a list of what is set, and nothing else. No approvals, no chat, no logs, no model picker.
 
-**Where it lives.** The keyring writer lands in M2.5 with the OAuth provider, because it is the same libsecret path and the same item naming; the page lands in M4 with the local UI. The CLI equivalent (`eva secret set`, `eva secret list`, `eva secret rm`) ships in M2.5 with the writer, so the browser is optional from the first day and nothing is browser-only.
+**Where it lives.** Built ahead of the milestones on 10 December 2026, because a key has to go in somewhere before a model can answer: `packages/secrets` with two backends (the OS keyring through `secret-tool`, and an encrypted file as the floor), the CLI (`eva secret set`, `eva secret list`, `eva secret rm`, `eva secrets` for the change log), and the page (`eva ui`). The OAuth provider at M2.5 reuses the same store and the same item naming. What is not proven yet: the keyring backend, because the build machine has no Secret Service running, so only the file backend is exercised by the tests.
 
 **What a request has to prove.** The runner binds `127.0.0.1` with no option to widen it, and every write has to pass all of these or it is refused with an empty 403:
 

@@ -2,7 +2,7 @@
 
 Seven decisions. Each one is what we decided, why in one line, and what is still open. The reasoning, the measurements and the tradeoffs live in `reference/`, and this file is the front door to them.
 
-Status: the backbone is built. M0 (skeleton, config, model layer) and M1 (tool loop, approval tiers, CLI) are in the repo and their acceptance tests run: see [Run it](README.md#run-it) and [03-roadmap](reference/03-roadmap.md). Everything past M1 is still plan. Agreed 10 December 2026.
+Status: the backbone is built, and so is the keyring path: `eva secret` and the loopback dashboard (`eva ui`) can take a key today. M0 (skeleton, config, model layer) and M1 (tool loop, approval tiers, CLI) are in the repo and their acceptance tests run: see [Run it](README.md#run-it) and [03-roadmap](reference/03-roadmap.md). Everything past M1 is still plan. Agreed 10 December 2026.
 
 ## 1. Reach
 

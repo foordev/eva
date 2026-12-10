@@ -63,6 +63,16 @@ const MIGRATIONS: string[] = [
     by TEXT,
     channel TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS secrets_log (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    approved_by TEXT,
+    created_at TEXT NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, created_at);
   CREATE INDEX IF NOT EXISTS tool_calls_run ON tool_calls(run_id);
   `,
@@ -257,6 +267,53 @@ export function toolCallsForRun(db: EvaDatabase, runId: string) {
     reason: string;
     approved_by: string | null;
     input_json: string;
+  }>;
+}
+
+/**
+ * A secret change, never the value. The design routes this through the same
+ * policy engine as any tool call; until `secrets.write` is a tool, the tier and
+ * rule are recorded here so the row still explains itself.
+ */
+export function recordSecretChange(
+  db: EvaDatabase,
+  change: {
+    name: string;
+    action: "set" | "delete";
+    surface: "cli" | "ui";
+    tier?: string;
+    rule?: string;
+    approvedBy?: string | null;
+  },
+): string {
+  const secretId = id("sec");
+  db.query(
+    `INSERT INTO secrets_log (id, name, action, surface, tier, rule, approved_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    secretId,
+    change.name,
+    change.action,
+    change.surface,
+    change.tier ?? "high",
+    change.rule ?? "secrets.write",
+    change.approvedBy ?? `${change.surface}:keyboard`,
+    now(),
+  );
+  return secretId;
+}
+
+export function secretsLog(db: EvaDatabase, limit = 20) {
+  return db
+    .query("SELECT name, action, surface, tier, rule, approved_by, created_at FROM secrets_log ORDER BY created_at DESC LIMIT ?")
+    .all(limit) as Array<{
+    name: string;
+    action: string;
+    surface: string;
+    tier: string;
+    rule: string;
+    approved_by: string | null;
+    created_at: string;
   }>;
 }
 
