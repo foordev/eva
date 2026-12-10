@@ -60,6 +60,17 @@ Not the independent pass. These rows were checked by the author of the plan, dir
 | S11 | Notion's MCP server is labelled beta | reference/07 | https://mcp.notion.com/.well-known/oauth-protected-resource | confirmed | `resource_name: "Notion MCP (Beta)"`, so endpoints can move and the registry has to treat it as a moving target |
 | S12 | `/authorize` answers without a client, which proves the endpoint is live | reference/07 | live GET to https://mcp.notion.com/authorize | confirmed | 400 `{"error":"invalid_request","error_description":"client_id is required"}` |
 
+## Decisions taken without a verification pass
+
+Decisions are not claims, so they get no verdict. They are listed here so a decision cannot later be mistaken for something the pass confirmed.
+
+| Date | Decision | Where it lives | Why | What would change it |
+| --- | --- | --- | --- | --- |
+| 10 Dec 2026 | The container is a tool eva calls, not the boundary eva runs inside. Desktop tools stay on the host. Code work runs in one rootless container per project, with the project as the only mount, read-only by default plus a writable scratch directory | PLAN 7, reference/02-security.md, reference/03-roadmap.md (M1.5), reference/06-linux-runner.md | A container has no Wayland socket and no `hyprctl`, so a containerised desktop tool does not sandbox anything, it just stops working. The part actually worth containing is other people's code | If a Wayland proxy ever makes containerised input both safe and simple. Today it would mean mounting the session in, which is worse than leaving the tools on the host |
+| 10 Dec 2026 | Rootless podman rather than rootless Docker | reference/04-open-questions.md question 21 | No daemon to keep alive, no `docker` group to grant, in the Arch repos | If podman's rootless networking fights the first real project, the runtime is one config field |
+
+The factual part of that decision, which this record does not treat as verified: a container sees only what is mounted into it, and Hyprland's IPC needs `HYPRLAND_INSTANCE_SIGNATURE` plus the compositor socket in `$XDG_RUNTIME_DIR` (rows 14 and 15, and reference/06). If a later pass wants to check anything here, that is the sentence to check.
+
 ## Out of scope for this pass
 
 Product decisions, effort estimates, cost guesses and anything else that no URL can settle. Those are judgements, not claims, and they belong in `reference/04-open-questions.md`.
@@ -87,3 +98,4 @@ Filled as verdicts land. A `wrong` or a weakened claim gets fixed in PLAN.md or 
 | 10 Dec 2026 | S1, S2, S3, S4, S5 | The Google setup path | reference/07-integrations.md | Added the split the plan was missing: `gcloud` creates the project and enables the nine MCP services plus the product APIs, with the exact commands; the consent screen and the OAuth client are browser work, with the console order written out; and the IAP CLI route is named and ruled out with the shutdown date and the IAP-only client limitation |
 | 10 Dec 2026 | S6 to S12 | Notion's OAuth surface | reference/07-integrations.md | Replaced the recalled description with what the live endpoints return: origin-only discovery, the advertised `registration_endpoint` and a real 201 for an unregistered client, S256-only PKCE, the single `default` scope, public-client refresh, the 401 challenge and the narrower connected-but-not-authorised shape, and the Beta label. The provider table row now carries the beta label and the scope |
 | 10 Dec 2026 | n/a | This record gained a second section | VERIFICATION.md | The author's own live checks are kept apart from the independent verdicts rather than mixed in, so the independent rows keep their meaning |
+| 10 Dec 2026 | decision, not a verdict | The sandbox model: container as a tool, desktop tools on the host, one container per project | PLAN.md, reference/02-security.md, reference/03-roadmap.md, reference/04-open-questions.md, reference/06-linux-runner.md | PLAN 7 gained the decision with its honest limit (the mount list is the permission); 02-security gained a sandbox model section, a medium tier row for `sandbox.exec`, and a rewrite of the bubblewrap line so it is no longer "M5 solves sandboxing"; the roadmap gained M1.5 with acceptance tests and M5 now says bubblewrap for host commands; 04 gained question 21 on podman versus Docker; 06 gained the machine-specific container notes |

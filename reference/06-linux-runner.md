@@ -86,6 +86,16 @@ Two honest caveats on typing:
 - `wtype` types through the virtual keyboard using its own keymap. On a layout that is not plain US, text can come out as the wrong characters, and the fix is passing the right keymap rather than adding sleeps. Verify on the real machine before promising it.
 - `wtype` sends keys to the focused client. It does not reliably trigger compositor keybinds. Key combos go through `send_shortcut`, which targets a window on purpose, so the two paths stay separate.
 
+## Where code work runs: a rootless container, not the host
+
+The sandbox model itself is in [02-security.md](02-security.md#the-sandbox-model). The parts specific to this machine:
+
+- **`podman` from pacman**, rootless, no daemon, no `docker` group, nothing running as root. `podman info` as the user is the whole install check.
+- **The container gets the project and the scratch directory, nothing else.** Not `$HOME`, not `$XDG_RUNTIME_DIR`, and in particular not the Wayland socket, which is exactly why the desktop tools cannot live in there.
+- **The desktop tools are host tools and stay host tools.** `hyprctl` needs `HYPRLAND_INSTANCE_SIGNATURE` and the compositor socket in `$XDG_RUNTIME_DIR`; `grim`, `wlrctl` and `wtype` need the Wayland socket. Mounting those in would hand the container the whole session, which is the opposite of a sandbox, and it would still be the wrong place for them.
+- **Stopping the runner stops the containers.** `systemctl --user stop eva-runner` is one of the kill switches, so a stop has to take the podman children with it or it leaves a container running with nobody watching.
+- **One image per project**, pinned by tag or digest in config. `node:22` for the Next.js case is the first one worth having.
+
 ## The three coordinate spaces, and why this is now the hard part
 
 Hyprland reports different things in different units, and mixing them is how an agent clicks 1.5x off:

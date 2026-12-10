@@ -29,6 +29,18 @@ Done when:
 - `shell.exec` runs through `Bun.Terminal`, so the child sees a real TTY: colours survive, `isatty()` is true, and a stop signal kills the process group rather than the parent only.
 - Every tool call is reconstructable from the database a day later.
 
+## M1.5 - The project sandbox
+
+Scope: `sandbox.exec`, one rootless container per project. An image per project declared in config, created on demand, removed when the run ends or eva stops. Mounts: the project read-only plus a writable scratch directory by default, with read-write on the project as a per-job opt-in that shows on the card. No host network by default. Rootless podman, never root docker with a socket mounted in. The desktop tools keep refusing to run inside it, and say why. Design in [02-security.md](02-security.md#the-sandbox-model).
+
+Done when:
+- `sandbox.exec` in project A cannot see project B, the home directory or the runner's own state: `ls ~` fails inside the container and a path into B does not resolve.
+- A write to the read-only project mount fails inside the container with a clear error, and a write to scratch succeeds.
+- The approval card names the image, the project and every mount, and a read-write project mount cannot happen without the opt-in on that card.
+- Stopping eva removes its containers, and the runtime lists none left behind afterwards.
+- With no container runtime installed the tool refuses and names the package to install, instead of half working.
+- `screen.capture`, `input.type` and `window.activate` refuse to run inside the sandbox with a message that says they are host tools, because a container has no Wayland socket and no `hyprctl`.
+
 ## M2 - Runner, relay, pairing, Telegram
 
 Scope: the runner as a systemd user unit, the relay with WSS and pairing, the Telegram channel, approval cards on the phone.
@@ -89,7 +101,7 @@ Done when:
 
 ## M5 - Hardening
 
-Scope: OS-level sandboxing for shell calls, egress allowlist enforcement, secret redaction pass, per-day budget with a hard stop, backups of the SQLite file, E2E between runner and relay.
+Scope: bubblewrap around host shell calls (the single-command case the project container is too heavy for), egress allowlist enforcement, secret redaction pass, per-day budget with a hard stop, backups of the SQLite file, E2E between runner and relay.
 
 Done when:
 - A shell call cannot read `~/.ssh` even when the policy is set to permissive, because the sandbox says no.
@@ -100,7 +112,7 @@ Done when:
 
 Integrations (M2.5) sit between the remote channel and memory on purpose: mail approvals are the thing that most needs the phone, and account access makes the agent useful faster than memory does.
 
-The permission model lands in M1, before the network exists in M2. The desktop shell lands late because the CLI and Telegram are enough to use it, and the shell is the part most likely to be rewritten once the flow is known.
+The permission model lands in M1, before the network exists in M2, and the project sandbox lands immediately after it, because the first thing a coding agent does is run somebody else's code. Bubblewrap waits for M5 because the container covers the case that matters and the host commands are already argv-only. The desktop shell lands late because the CLI and Telegram are enough to use it, and the shell is the part most likely to be rewritten once the flow is known.
 
 ## Things I expect to get wrong on the first pass
 

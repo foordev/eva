@@ -42,7 +42,7 @@ Reference: [01-architecture](reference/01-architecture.md)
 
 **Why:** the model proposes and the policy engine decides, which is the only version of this I would leave running while I am out.
 
-**Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool.
+**Still open:** where the line sits for shell commands inside an allowlist, auto or ask. Nothing in the system can spend money yet, so "spending waits for a card" is a rule waiting for its first payment tool. And whether a container job should count as auto at the keyboard, which is what `medium` means today for `sandbox.exec`.
 
 Reference: [02-security](reference/02-security.md)
 
@@ -75,6 +75,8 @@ Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](referen
 **Why:** Bun everywhere and no second runtime, and on Hyprland the shell already owns the launcher, notifications and lock screen, so eva borrows them instead of rebuilding them.
 
 **Still open:** whether eva ever becomes a real DMS widget, and where the orb sits on the page.
+
+**Sandbox, decided 10 December 2026:** the container is a tool eva calls, not the boundary eva runs inside. Desktop tools stay on the host, because a container has no Wayland socket and no `hyprctl`. Code work (run, build, test, install) goes into one rootless container per project, with the project folder as the only mount, read-only by default plus a separate writable scratch directory. Rootless podman or rootless Docker, never a root socket mounted in. The honest limit: the container protects everything that is not mounted, and anything mounted read-write is deletable from inside, so the mount list is the real permission and it goes on the approval card. Detail in [02-security](reference/02-security.md), [06-linux-runner](reference/06-linux-runner.md) and M1.5 in [03-roadmap](reference/03-roadmap.md).
 
 Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](reference/05-presence.md)
 

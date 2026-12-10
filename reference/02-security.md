@@ -10,7 +10,7 @@ The agent has a shell on my laptop and a phone number I answer. That is the whol
 | 2 | **Credential theft.** Keys in `.env`, in shell history, in logs, in a tool result | Keys load from env or the OS keychain and are never placed in a prompt. Logs redact anything matching a secret pattern. Tool output is scanned for known key shapes before it reaches the model or the database |
 | 3 | **Stolen phone or Telegram session** | Device pairing tokens are revocable per device. A remote `lockdown` command drops the socket, denies all queued jobs and requires re-pairing. Remote sessions default to the strictest policy tier |
 | 4 | **Relay compromise** | The relay holds no model keys and no history. Job bodies live in a queue with a 10 minute TTL. Losing the relay leaks messages in flight, not the archive |
-| 5 | **A bug that runs the wrong thing** | Path resolution rejects anything outside the workspace root by real path, not by string prefix. Shell calls never use a shell string for allowlisted binaries; they spawn with an argv array through a real PTY. Timeouts kill the whole process group. No `sudo`, ever. The systemd unit adds `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and one writable state directory |
+| 5 | **A bug that runs the wrong thing** | Path resolution rejects anything outside the workspace root by real path, not by string prefix. Shell calls never use a shell string for allowlisted binaries; they spawn with an argv array through a real PTY. Timeouts kill the whole process group. No `sudo`, ever. Code work runs inside a rootless container with a narrow mount list rather than on the host. The systemd unit adds `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp` and one writable state directory |
 | 6 | **Synthetic input turned against me** | Typing and clicking are their own tools with their own tier, refused outright while the session is locked (`dms ipc call lock isLocked`, then logind, then refuse), and gated on the active window being read back before anything is typed into it. On Hyprland any client in the session can inject input through the compositor's virtual keyboard and pointer protocols, so the runner's own authorization is the control, not an OS permission |
 | 7 | **Laptop theft or loss** | Disk encryption is assumed. Keys in the keychain. The database is readable if the disk is not encrypted, so that is a stated precondition, not a nice-to-have |
 | 8 | **Supply chain** | Lockfile committed, `ignore-scripts` for installs, dependencies pinned, updates reviewed rather than auto-merged |
@@ -23,7 +23,7 @@ Every tool declares a risk level. The policy maps risk to a decision, per channe
 | Tier | Default decision | Examples |
 | --- | --- | --- |
 | `low` | auto | `fs.list`, `fs.read` inside the workspace, `clipboard.read`, `system.info`, `gmail.search_threads`, `gmail.read_thread`, `calendar.list_events`, `notion.search`, `drive.list_files` |
-| `medium` | ask from a remote channel, auto at the keyboard | `fs.write` inside the workspace, `app.open`, `screenshot.capture`, outbound HTTP to a domain on the allowlist, creating a draft, appending to a Notion page, adding a calendar event, uploading a file |
+| `medium` | ask from a remote channel, auto at the keyboard | `fs.write` inside the workspace, `app.open`, `screenshot.capture`, outbound HTTP to a domain on the allowlist, creating a draft, appending to a Notion page, adding a calendar event, uploading a file, `sandbox.exec` inside a project container (the card names the image, the project and every mount, and a read-write mount needs an explicit opt-in) |
 | `high` | always ask, always on the phone, shows the literal command or the exact message | `shell.exec` outside the allowlist, `fs.write` outside the workspace, `fs.delete`, anything touching `~/.ssh`, `~/.aws`, browsers' cookie stores, package installs, sending mail as me, sending a Slack message, sharing a file, inviting an attendee, changing permissions, deleting anything in an account |
 | `denied` | never, no approval can override | `sudo`, `rm -rf /`, piping a download into a shell, writing to `.env`, reading keychain entries, disabling the audit log, any MCP server that is not in the registry |
 
@@ -52,6 +52,27 @@ The agent will read things written by other people: source files, issues, web pa
 4. **Nothing from a tool result can change policy, config or the system prompt.** Those are loaded at startup, not from conversation.
 5. **A weekly look at the audit log** is part of using this thing, not an optional extra.
 
+## The sandbox model
+
+Two kinds of work, two different boundaries. Getting this backwards is how a plan ends up with a sandbox that either does nothing or makes the agent useless.
+
+| Work | Where it runs | Why |
+| --- | --- | --- |
+| Desktop: screenshot, input, window control, clipboard, notifications | on the host, in the runner | Nothing else can. A container has no Wayland socket, no `HYPRLAND_INSTANCE_SIGNATURE`, and no `hyprctl` binary that talks to the host compositor. Putting these in a container does not sandbox them, it just breaks them |
+| Code: run a project, build it, run its tests, install dependencies | inside a rootless container, one per project | This is the work that runs other people's code, and it is the work where a narrow mount list is worth more than any allowlist |
+| A single allowlisted command on a file in the workspace | on the host, under bubblewrap (M5) | Starting a container to run `git status` is a waste, and the command is already argv-only with no shell in between |
+
+Rules that make the container boundary mean something:
+
+- **Rootless podman or rootless Docker, never root docker with the socket mounted in.** A root daemon with `/var/run/docker.sock` inside a container is a root shell on the host wearing a hat.
+- **One container per project, created on demand from a named image.** Not one global sandbox: the whole point is that the view is as narrow as the job. Project A cannot see project B because B is not mounted.
+- **The mount list is the permission.** The container protects everything that is not mounted. Anything mounted read-write is deletable from inside, with no approval, because the kernel does not know about approval cards. So the default is the project folder read-only plus a separate writable scratch directory, and read-write on the project is a per-job opt-in that shows on the card.
+- **The card names the image, the project and every mount.** "Run this in a sandbox" is not an approval; "run this in project X, mounts: X read-only, scratch read-write, image node:22" is.
+- **Killing eva kills the containers.** A stop has to remove them, not orphan them, or a stray container becomes a process nobody is watching.
+- **No host network by default**, and when a job needs the network to install something, that is on the card too.
+
+What this does not buy: it is not a defence against a malicious dependency that gets to run with network access and a writable scratch directory. It buys containment of the filesystem and of the blast radius, which is the part that would otherwise be "everything I own".
+
 ## Kill switch
 
 Three ways to stop it, in order of how fast they are:
@@ -65,5 +86,6 @@ All three write a row to the audit log with the reason. The switch is a process 
 ## What is deliberately not solved in v1
 
 - **No end-to-end encryption** between the runner and the relay. TLS and a short-lived token only. The relay can see message bodies in flight. Fixing this means a device keypair and a sealed-box envelope on the job payload, which is a milestone of its own.
-- **No per-command sandbox** around shell calls in v1. The systemd unit hardens the runner as a whole (no new privileges, read-only system paths, private tmp, one writable directory), and v1 relies on allowlists, workspace scoping, argv-only spawning and approvals. Wrapping each command in bubblewrap or nsjail is the right answer and lands in M5.
+- **No sandbox around the host tools.** The systemd unit hardens the runner as a whole (no new privileges, read-only system paths, private tmp, one writable directory), and the host tools rely on allowlists, workspace scoping, argv-only spawning and approvals. That is deliberate: `screen.capture`, `input.type` and `window.activate` cannot run in a container at all, because a container has no Wayland socket and no `hyprctl`, so a sandbox around them would mean a sandbox around the part of eva that has to be outside one.
+- **Per-command bubblewrap for the host tools is M5**, not v1. It is the right answer for a single allowlisted command where starting a container would be absurd, and it is cheap because `shell.exec` already spawns an argv array with no shell in between.
 - **No malware defence.** If a command downloads and runs something, that is on the approval, not on the agent.

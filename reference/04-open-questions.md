@@ -126,3 +126,9 @@ The vendor lists Bun as a supported package manager but publishes no Bun support
 The dispatcher surface moved to Lua in 0.55, `hyprctl dispatch movecursor X Y` is gone on current releases, and 0.57 removed legacy config support outright. Supporting older releases means a second adapter for a form that upstream has already deleted.
 
 **Default: 0.55 and newer only, refused below with a message that names the version. One adapter, no guessing.**
+
+## 21. Rootless podman, or rootless Docker?
+
+Both work and both are rootless, which is the part that matters. Podman runs containers as the user with no daemon to keep alive and no group membership to grant, it is in the Arch repos, and its rootless networking needs no root helper. Docker rootless needs a daemon and a systemd user unit, and every guide for it opens by telling you not to run root Docker with the socket mounted in.
+
+**Default: podman, rootless, from pacman. The runtime is one config field, so Docker rootless stays a one-line swap if podman annoys him.**
