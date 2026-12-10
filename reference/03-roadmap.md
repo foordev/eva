@@ -41,6 +41,36 @@ Done when:
 - With no container runtime installed the tool refuses and names the package to install, instead of half working.
 - `screen.capture`, `input.type` and `window.activate` refuse to run inside the sandbox with a message that says they are host tools, because a container has no Wayland socket and no `hyprctl`.
 
+### Prior art: `container` by aerovato
+
+Checked 10 December 2026 against the criteria above, at v3.7.1 (BSD-3, TypeScript, 392 stars, last release 12 October 2026). It is a good tool for a person who wants a persistent dev shell per project. It is not what `sandbox.exec` should sit on, and the reason is the mount list, not the code quality.
+
+What it does, read from its own source (`src/container.ts`, `src/container-client.ts`, `src/types.ts`, `src/tos.ts`):
+
+- One long-lived container per project, created detached with `sleep infinity`, named `<prefix>-<project>-<short sha1 of the canonical path>`.
+- The project mounted **read-write** at `/root/<project>`, every enabled coding harness's config directory mounted in from the host, and optionally `~/.ssh` mounted read-only.
+- Default bridge network, so internet access, unless the user adds runtime flags.
+- Sessions are `exec -it ... /bin/bash` only.
+- It stops managed containers that have had no attached shell for five minutes, and first use is gated behind an interactive terms prompt and onboarding.
+- Its README and terms say plainly: the project can be changed or deleted, containers keep network access, and it does not stop prompt injection.
+
+Why not wrap it:
+
+- The read-write project mount is not overridable from settings. The project mount is pushed first and `dockerRunFlags` are appended after it, so a second mount on the same target is a conflict, not an override. Our default, project read-only plus a writable scratch, cannot be expressed without forking it.
+- It mounts credentials in by design: harness configs hold API keys and OAuth tokens, and `systemMounts.ssh` adds the SSH key. Our rule is the opposite, the sandbox holds no credentials.
+- There is no non-interactive exec. `sandbox.exec` needs a command in, stdout, stderr and an exit code out, with no TTY.
+- First run is interactive and there is no JSON output to read.
+- Its five-minute orphan sweep would kill eva's container mid-job, because eva's jobs have no attached shell.
+
+What is worth borrowing:
+
+- The layered image (core, tools, harness, user) with `container build <layer>`, which is a cleaner way to say "one image per project" than a single Dockerfile.
+- The deterministic container name from the canonical path plus a short hash: idempotent, and recognisable in `podman ps`.
+- A sweep for containers nobody is using, but keyed on eva's own label and measured in hours, not minutes.
+- Their security section is the model for ours: the limits stated on the same page as the feature.
+
+Verdict: borrow the ideas, do not wrap it, do not reimplement it. If he wants to use `container` himself for his own coding sessions that is a good idea and it costs eva nothing. If he ends up living in it, the later move is an action that opens *his* workspace, not a replacement for `sandbox.exec`.
+
 ## M2 - Runner, relay, pairing, Telegram
 
 Scope: the runner as a systemd user unit, the relay with WSS and pairing, the Telegram channel, approval cards on the phone.

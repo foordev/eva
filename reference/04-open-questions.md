@@ -132,3 +132,8 @@ The dispatcher surface moved to Lua in 0.55, `hyprctl dispatch movecursor X Y` i
 Both work and both are rootless, which is the part that matters. Podman runs containers as the user with no daemon to keep alive and no group membership to grant, it is in the Arch repos, and its rootless networking needs no root helper. Docker rootless needs a daemon and a systemd user unit, and every guide for it opens by telling you not to run root Docker with the socket mounted in.
 
 **Default: podman, rootless, from pacman. The runtime is one config field, so Docker rootless stays a one-line swap if podman annoys him.**
+## 22. Does eva also drive a human-facing workspace tool?
+
+aerovato's `container` gives a person a persistent dev shell per project with their coding harnesses already installed. That is a different product from `sandbox.exec`: it mounts the project read-write, mounts harness configs and optionally `~/.ssh` into the container, keeps network access, and stops containers that have had no attached shell for five minutes. Useful to him directly, wrong to put under an approval card.
+
+**Default: no. eva does not wrap or depend on it in v1. If he installs it for his own sessions, eva leaves it alone. Revisit only if he ends up living in it, and then as one action that opens his workspace, not as the thing `sandbox.exec` relies on.**

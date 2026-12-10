@@ -71,7 +71,11 @@ Rules that make the container boundary mean something:
 - **Killing eva kills the containers.** A stop has to remove them, not orphan them, or a stray container becomes a process nobody is watching.
 - **No host network by default**, and when a job needs the network to install something, that is on the card too.
 
+No credentials go in. Not a harness config, not `~/.ssh`, not an API key file. The closest existing tool, aerovato's `container`, mounts exactly those in, because its job is a human's dev shell. Ours is a job runner: a command that needs a secret gets it as one environment variable on that job's card, and the container dies with the job.
+
 What this does not buy: it is not a defence against a malicious dependency that gets to run with network access and a writable scratch directory. It buys containment of the filesystem and of the blast radius, which is the part that would otherwise be "everything I own".
+
+Where the ladder comes from: CJ's "every developer should know this" on Syntax (https://syntax.fm/videos/every-developer-should-know-this) sets out containers, then VMs and micro VMs, then a remote machine or Codespaces, then a separate laptop, a live OS, and air-gapped. This plan deliberately stops at level one and spends its effort on the mount list and the network, because that is where the blast radius actually is for a laptop agent. The video's own framing is the one used here: the question is what the code can reach, not whether it is in a container.
 
 ## Kill switch
 
