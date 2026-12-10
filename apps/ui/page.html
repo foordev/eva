@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>eva</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-state="idle">
+<div class="frame">
+  <div class="grid" aria-hidden="true"></div>
+  <div class="floor" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="head">
+    <span class="mark">eva</span>
+    <span class="sub" id="head-state">idle</span>
+    <span class="spacer"></span>
+    <span class="sub mono" id="head-model">no model</span>
+  </header>
+
+  <aside class="rail left" aria-label="runs and approvals">
+    <div id="needs" hidden>
+      <div class="rail-title"><span>needs you</span></div>
+      <div id="card-slot"></div>
+    </div>
+    <div class="rail-title"><span>runs</span></div>
+    <div id="runs" class="cards"></div>
+  </aside>
+
+  <main class="centre">
+    <div class="presence">
+      <canvas id="orb" width="520" height="520" aria-hidden="true"></canvas>
+      <div class="presence-label">
+        <span class="state-name" id="state-name">idle</span>
+        <span class="state-note" id="state-note">runner up, nothing in flight</span>
+      </div>
+    </div>
+    <section class="thread" id="thread" aria-live="polite"></section>
+    <form class="composer" id="composer">
+      <span class="tick" aria-hidden="true"></span>
+      <input id="input" autocomplete="off" spellcheck="false" placeholder="say something" aria-label="message">
+      <button type="submit" id="send">send</button>
+    </form>
+  </main>
+
+  <aside class="rail right" aria-label="telemetry">
+    <div class="rail-title"><span>telemetry</span></div>
+    <dl class="telemetry" id="telemetry">
+      <dt>state</dt><dd id="t-state">idle</dd>
+      <dt>seq</dt><dd id="t-seq">0</dd>
+      <dt>run</dt><dd id="t-run">none</dd>
+      <dt>stream</dt><dd id="t-stream">connecting</dd>
+      <dt>model</dt><dd id="t-model">-</dd>
+      <dt>facts</dt><dd id="t-facts">-</dd>
+      <dt>wakes</dt><dd id="t-wakes">-</dd>
+      <dt>clock</dt><dd id="t-clock">-</dd>
+    </dl>
+    <div class="rail-title"><span>keys</span></div>
+    <p class="rail-note">the dashboard writes keys at <span class="mono">eva ui</span>. this page has no key entry, and no route that could approve anything but a card it minted.</p>
+  </aside>
+
+  <footer class="bar">
+    <span class="bar-state"><span class="dot" id="bar-dot"></span><span id="bar-text">idle</span></span>
+    <span class="spacer"></span>
+    <button type="button" id="stop" class="pill">stop</button>
+  </footer>
+</div>
+<script src="/orb.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

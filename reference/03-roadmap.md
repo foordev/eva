@@ -156,6 +156,24 @@ What this milestone does not cover, stated rather than implied: the summary text
 
 Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (a state-driven orb, wake line by name, personality fragment), speech in and out, push to talk with barge-in, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [05-presence.md](05-presence.md), [01-architecture.md](01-architecture.md#the-local-page-and-the-state-stream), [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#approvals-on-the-local-page).
 
+**Half built on 10 December 2026.** The page, the presence, the state stream, the
+cards and the stop button exist; the voice half does not. What is there and what
+is not, against the list below:
+
+| Line | State |
+| --- | --- |
+| The orb in the local page shows the same state as `eva status` | Built: one state machine feeds both, and the page renders the last state it was told |
+| The global hotkey stops a running job within a second, and the audit log records it | Not built. The page has a stop button that aborts the run and records `stopped by the user`; the hotkey is Hyprland work, and it is next |
+| A spoken question gets a spoken answer, transcript in the same conversation | Not built. No microphone control exists on the page, on purpose: a button that does nothing would imply an open mic |
+| The orb shows the real state, including `acting` and `waiting_approval` | Built. Tool start and end come from the tool bridge, and a card puts the page in `waiting_approval` with the amber core |
+| The first line of a session greets me by name | Not built. The wake line is a page-load greeting, and it needs the last thread, which the page does not read yet |
+| `waiting_approval` cannot be talked out of: the orb stays amber while a card is pending | Built, and tested: the state comes from the card's existence, not from the page's guess |
+| Killing the runner moves the page to `offline` within two seconds | Built: a heartbeat every second, and a watchdog that treats two seconds of silence as offline |
+| Push to talk, barge-in, the mic permission path | Not built |
+| A card approved from the page records `by: "ui:keyboard"`; a foreign origin, missing token, wrong hash and a replayed id are each refused | Built, and tested in `apps/runner/test/page.test.ts` |
+| The dashboard writes a key and never returns it | Built earlier, unchanged |
+| The runner binds 127.0.0.1 only, and the dashboard has no approval routes | Built: two servers, two tokens, two contracts |
+
 Done when:
 - `systemctl --user enable eva-runner` brings it up at login, and the orb in the local UI shows the same state as `eva status` in a terminal.
 - The global hotkey stops a running job within a second, and the audit log records it.

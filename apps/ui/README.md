@@ -1,8 +1,20 @@
 # apps/ui
 
-Not built yet, on purpose. The local UI is M4: a plain web page on 127.0.0.1
-served by the runner (chat, runs, approvals, the orb). No Electron, no Tauri, no
-second runtime. In M0 and M1 the CLI is the interface.
+The local page, served by the runner on 127.0.0.1 (`eva page`). Plain files, no
+build step, no framework, no Electron.
 
-Design: [../../reference/03-roadmap.md](../../reference/03-roadmap.md) and
-[../../reference/05-presence.md](../../reference/05-presence.md).
+| File | What it is |
+| --- | --- |
+| `page.html` | the frame: header, two rails, the presence, the thread, the composer, the status bar |
+| `style.css` | the visual language: near-black navy, hairlines, wide-tracked caps, violet for eva, cyan for data, amber only for a card that needs a decision |
+| `orb.js` | the presence, a state display on a 2D canvas. Eight silhouettes, one per state, cross-faded on change, one static frame under `prefers-reduced-motion` |
+| `app.js` | the page: SSE from the runner, no optimistic states, a watchdog that turns two seconds of silence into `offline`, and cards it can only render, never mint |
+| `preview.html`, `preview.js`, `preview.css` | a developer view of the eight states side by side, using the same `orb.js`. It renders states, never cards, and talks to nothing |
+
+What the page is not: the dashboard (`eva ui`, a separate route that writes keys
+and has no approval routes), and a place that can show the microphone open. The
+mic is opened only by a push-to-talk gesture, and voice is not in this build, so
+the page carries no mic control at all rather than one that does nothing.
+
+Design: [../../reference/05-presence.md](../../reference/05-presence.md) and
+[../../reference/03-roadmap.md](../../reference/03-roadmap.md).

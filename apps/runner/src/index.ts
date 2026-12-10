@@ -12,6 +12,7 @@
   eva secret set NAME      read a value from stdin and store it (never as an argument)
   eva secret list          names only, never a value
   eva secret rm NAME       delete one
+  eva page                 the local page: the orb, the cards, the conversation, on 127.0.0.1
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
   eva secrets              who changed which secret, and from where                               what config and workspace it found
  */
@@ -40,6 +41,7 @@ import {
 } from "@eva/memory";
 import { openSecretStore, SecretError } from "@eva/secrets";
 import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
+import { startPage } from "./page";
 import { startUi } from "./ui";
 
 type Flags = {
@@ -83,6 +85,7 @@ function help(): void {
   eva secret set NAME      read a value from stdin and store it (never as an argument)
   eva secret list          names only, never a value
   eva secret rm NAME       delete one
+  eva page                 the local page: the orb, the cards, the conversation, on 127.0.0.1
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
   eva secrets              who changed which secret, and from where
   eva wakes                the wakes still pending, and when they fire next
@@ -274,6 +277,27 @@ async function main(): Promise<number> {
     for (const row of rows) {
       console.log(`${row.created_at}  ${row.action.padEnd(6)} ${row.surface.padEnd(3)} ${row.name.padEnd(24)} ${row.rule} by ${row.approved_by ?? "-"}`);
     }
+    return 0;
+  }
+
+  if (command === "page") {
+    const port = Number(rest[0] ?? 7789);
+    const page = startPage({
+      config,
+      db,
+      ...(store ? { store } : {}),
+      policy,
+      port: Number.isFinite(port) ? port : 7789,
+    });
+    console.log(`eva page  ${page.url}`);
+    console.log(`  loopback only, one session token, and the token is in the link above`);
+    console.log(`  ctrl-c to stop`);
+    await new Promise<void>((resolve) => {
+      process.on("SIGINT", () => {
+        page.stop();
+        resolve();
+      });
+    });
     return 0;
   }
 

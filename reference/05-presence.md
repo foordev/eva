@@ -30,6 +30,16 @@ The reference is a promise. eva is the part after the promise.
 
 ## The presence layer, concretely (M4)
 
+**Built on 10 December 2026:** the page, the eight states as eight silhouettes
+(`apps/ui/orb.js`, with a preview page that shows them side by side), the state
+stream with its heartbeat and watchdog, the approval cards with the runner-minted
+hash, the runs rail, the telemetry rail and the stop button. **Not built:** the
+microphone in either direction, the hotkey, and the wake line. The page carries
+no mic control at all rather than a button that would imply an open microphone.
+The orb is drawn with a 2D canvas rather than a shader: it was the cheaper way to
+the same look, and the frame cost has not been measured on the laptop yet, which
+is the number that decides whether it becomes a shader.
+
 - **Wake line:** generated once per session from the time of day and the last thread we were on, and it stays short. "I'm here" is the floor, not the goal.
 - **Personality:** one prompt fragment that sets tone: direct, brief, admits when it does not know, no filler. It lives in the model layer, so the character does not drift between providers.
 - **Name:** eva everywhere. No codename plus a product name.

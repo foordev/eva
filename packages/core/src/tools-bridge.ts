@@ -71,6 +71,12 @@ export type HostToolOptions = {
   spawn?: SpawnHandler;
   /** Executors for the runner-side tools, by tool name. */
   handlers?: Record<string, ToolHandler>;
+  /**
+   * Called when a tool actually starts and when it returns, so a surface can
+   * show `acting` while work is happening rather than only afterwards. The
+   * audit trail is still the record; this is only for what is on screen.
+   */
+  notify?: (event: { phase: "start" | "end"; tool: string; status?: ToolCallStatus }) => void;
   /** Where this run sits, passed through to the spawn handler. */
   origin?: SpawnOrigin;
 };
@@ -153,6 +159,7 @@ export function createHostTools(options: HostToolOptions): HostTools {
           approvedBy = answer.by;
         }
 
+        options.notify?.({ phase: "start", tool: definition.name });
         try {
           const output = definition.runnerExecuted
             ? await runInRunner(definition.name, handlers, input)
@@ -161,6 +168,7 @@ export function createHostTools(options: HostToolOptions): HostTools {
                 timeoutMs: options.timeoutMs,
               });
           finish("ok", output, approvedBy);
+          options.notify?.({ phase: "end", tool: definition.name, status: "ok" });
           return output;
         } catch (error) {
           // A refusal is not a failure: the run continues and the model is told
@@ -168,6 +176,11 @@ export function createHostTools(options: HostToolOptions): HostTools {
           // query rather than a guess.
           const refused = error instanceof ToolError && error.kind === "refused";
           finish(refused ? "denied" : "error", { error: (error as Error).message }, approvedBy);
+          options.notify?.({
+            phase: "end",
+            tool: definition.name,
+            status: refused ? "denied" : "error",
+          });
           throw error instanceof ToolError ? error : new ToolError((error as Error).message, "failed");
         }
       },

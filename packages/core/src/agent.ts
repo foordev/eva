@@ -92,13 +92,21 @@ export type AskOptions = {
   memory?: boolean;
   /** Executors for runner-side tools, when the caller has its own. */
   handlers?: Record<string, ToolHandler>;
+  /**
+   * An outside stop. The local page's stop button aborts this, and the run is
+   * recorded as stopped rather than as a model failure, because a person
+   * stopping something is not the same event as a provider breaking.
+   */
+  signal?: AbortSignal;
 };
 
 export type AgentEvent =
   | { type: "fallback"; from: string; to: string; error: string }
   | { type: "tool"; tool: string; decision: string; status: string; rule: string }
   | { type: "run"; runId: string }
-  | { type: "spawn"; runId: string; job: string; depth: number };
+  | { type: "spawn"; runId: string; job: string; depth: number }
+  | { type: "stopped"; runId: string }
+  | { type: "tool-phase"; tool: string; phase: "start" | "end"; status?: string };
 
 export type AskResult = {
   text: string;
@@ -157,6 +165,16 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
   const chain = roleChain(config, role);
   const maxSteps = options.maxSteps ?? config.loop.maxSteps;
   let lastError: Error | undefined;
+  // One controller for the whole run: the budget can abort it, and so can the
+  // stop button. A stop during a fallback must not let the next provider start.
+  const controller = new AbortController();
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    controller.abort();
+  };
+  if (options.signal?.aborted) stop();
+  options.signal?.addEventListener("abort", stop, { once: true });
 
   // What this turn sees. Assembled once, before the provider loop, so a fallback
   // provider gets exactly the same prompt as the one that failed.
@@ -174,6 +192,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
   };
 
   for (const [index, ref] of chain.entries()) {
+    if (stopped) break;
     const next = chain[index + 1];
     const hostTools = createHostTools({
       policy: options.policy,
@@ -182,6 +201,17 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       ...(options.tools ? { enabledTools: options.tools } : {}),
       ...(options.spawn ? { spawn: options.spawn } : {}),
       handlers,
+      ...(options.onEvent
+        ? {
+            notify: (event: { phase: "start" | "end"; tool: string; status?: string }) =>
+              options.onEvent?.({
+                type: "tool-phase",
+                tool: event.tool,
+                phase: event.phase,
+                ...(event.status ? { status: event.status } : {}),
+              }),
+          }
+        : {}),
       origin: { runId, jobId: job.id, depth: job.depth, lineage: job.lineage },
       audit: (entry: AuditEntry) =>
         recordToolCall(db, {
@@ -204,7 +234,6 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
     let tokensOut = 0;
     let lastFinish: string | undefined;
     let budgetAborted = false;
-    const controller = new AbortController();
     const price = config.subagents.prices[ref];
 
     try {
@@ -248,9 +277,33 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
           options.onText?.(delta);
         }
       } catch (error) {
-        if (!budgetAborted) throw error;
+        if (!budgetAborted && !stopped) throw error;
       }
-      if (streamError && !budgetAborted) throw streamError;
+      if (streamError && !budgetAborted && !stopped) throw streamError;
+      if (stopped) {
+        // Keep whatever reached the screen, and say plainly that a person
+        // stopped it rather than letting it read as an answer.
+        const tokens = { in: tokensIn, out: tokensOut };
+        recordMessage(db, { conversationId, role: "assistant", content: text, model: ref });
+        finishRun(db, runId, { status: "error", role, model: ref, error: "stopped by the user" });
+        options.onEvent?.({ type: "stopped", runId });
+        return {
+          text,
+          model: ref,
+          runId,
+          conversationId,
+          steps,
+          toolCalls: hostTools.verdicts.map((entry) => ({
+            tool: entry.tool,
+            status: entry.status,
+            rule: entry.verdict.rule,
+            approvedBy: entry.approvedBy,
+          })),
+          stoppedBy: "model",
+          tokens,
+          costUsd: costOf(price, tokens),
+        };
+      }
 
       const tokens = { in: tokensIn, out: tokensOut };
       const costUsd = costOf(price, tokens);

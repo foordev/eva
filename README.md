@@ -2,7 +2,7 @@
 
 A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
 
-Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse) and M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
+Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and the first half of M4 (the local page: the orb, the state stream, the approval cards, the conversation) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
 
 ## Start here
 
@@ -17,7 +17,7 @@ and not used.
 
 ```
 bun install
-bun test                 # 122 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
+bun test                 # 126 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -28,6 +28,7 @@ bun run apps/runner/src/index.ts runs     # the audit trail, with children inden
 bun run apps/runner/src/index.ts ui       # the local dashboard for pasting keys, 127.0.0.1
 bun run apps/runner/src/index.ts secret list
 bun run apps/runner/src/index.ts secrets  # who set which secret, and from where
+bun run apps/runner/src/index.ts page     # the local page on 127.0.0.1: the orb, the cards, the conversation
 bun run apps/runner/src/index.ts wakes    # the wakes still pending, and when they fire next
 bun run apps/runner/src/index.ts wakes run   # fire whatever is due now, once, and exit
 bun run apps/runner/src/index.ts daemon   # stay up and fire wakes as they come due
@@ -35,6 +36,17 @@ bun run apps/runner/src/index.ts daemon   # stay up and fire wakes as they come 
 bun run chat "spawn job: list files"      # a sub-agent does one job and returns a summary
 bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner   # one binary
 ```
+
+**The interface is a page, not a terminal.** `eva page` prints a loopback link
+with a one-time session token. The page is the whole interface: a full-bleed HUD
+with the presence in the middle, the runs and the approval cards down the left
+rail, telemetry on the right, and the conversation under the orb. The presence
+has one silhouette per state, and every one of them is fed by the runner's run
+state machine, so the orb and the audit log cannot disagree. Silence is not
+calm: two seconds without a heartbeat from the runner is `offline`, not the last
+state held on screen. A card is minted by the runner with an HMAC over its
+fields, and a decision needs that hash, once, before it expires. The presence can
+show `waiting_approval` and it can never approve anything.
 
 **It remembers, and it keeps its own time.** Two things outlive a conversation: what
 it knows about him, and work it scheduled for later. Both are rows in the same SQLite

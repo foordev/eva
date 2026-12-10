@@ -1,0 +1,23 @@
+:root { color-scheme: dark; }
+body {
+  margin: 0;
+  background: #05060d;
+  color: #7d84a3;
+  font: 500 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 16px; }
+figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 14px;
+  border: 1px solid rgba(220, 226, 255, 0.06);
+}
+canvas { width: 210px; height: 210px; display: block; }
+figcaption { color: #aeb4cf; }
+figure[data-state="waiting_approval"] figcaption { color: #ffb648; }
+figure[data-state="error"] figcaption { color: #ff5d5d; }
