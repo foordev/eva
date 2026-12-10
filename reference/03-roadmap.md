@@ -133,7 +133,7 @@ Done when:
 
 ## M4 - Voice and the local UI
 
-Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (state orb, wake line by name, personality fragment), speech in and out over PipeWire, push to talk, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#the-dashboard-is-a-keyring-writer-not-an-admin-panel).
+Scope: the local UI served by the runner on 127.0.0.1 (chat, runs, approvals, the orb), the presence layer (a state-driven orb, wake line by name, personality fragment), speech in and out, push to talk with barge-in, and the admin dashboard: the loopback page that writes secrets through the M2.5 keyring writer and reads back only whether each one is set. No Electron: the UI is a web page, and the runner behind it is a service. Design in [05-presence.md](05-presence.md), [01-architecture.md](01-architecture.md#the-local-page-and-the-state-stream), [01-architecture.md](01-architecture.md#the-admin-dashboard) and [02-security.md](02-security.md#approvals-on-the-local-page).
 
 Done when:
 - `systemctl --user enable eva-runner` brings it up at login, and the orb in the local UI shows the same state as `eva status` in a terminal.
@@ -141,6 +141,12 @@ Done when:
 - A spoken question gets a spoken answer, and the transcript lands in the same conversation as the text ones.
 - The orb shows the real state: it is visibly different while a tool is running and while a job waits for approval, and it never shows "thinking" when the runner is offline.
 - The first line of a new session greets me by name and reflects what we last worked on, without repeating itself two sessions in a row.
+- The orb shows `waiting_approval` while a card is pending, and it cannot be talked out of it: with the runner blocked on a card for two minutes the orb stays amber, and the state comes from the runner's event, not from the page's guess.
+- Killing the runner mid-run moves the page to `offline` within two seconds, and the orb never keeps breathing on a dead stream.
+- Holding the push-to-talk key opens the mic, releasing it produces a transcript and a normal user message, and the audio exists nowhere on disk afterwards.
+- Pressing the key while eva is speaking stops the audio immediately, aborts synthesis, and the state goes to `listening`.
+- With the microphone permission denied, the page says so once, the orb never enters `listening`, and the text box works.
+- A card approved from the page records `by: "ui:keyboard"`; a POST from another origin, a missing session token, a wrong card hash and a replayed id are each refused and leave the run blocked.
 - The dashboard writes a provider key into the keyring and shows it as set; the value is never returned by any route, and a reload does not show a masked version of it either.
 - A write from another origin is refused: a page on a different port that POSTs with a valid body, a missing Origin, a missing `x-eva-session` token, or a `text/plain` content type each gets an empty 403 and writes nothing.
 - The runner binds 127.0.0.1 only, and there is no configuration that widens it; the relay has no route to the dashboard.

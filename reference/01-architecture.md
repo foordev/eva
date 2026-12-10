@@ -270,6 +270,18 @@ summaries(conversation_id, up_to_message_id, body)   -- rolling summary, one per
 - Long conversations are compacted: every N turns, `roles.summary` rewrites a rolling summary and older turns are only kept raw on disk, not sent to the model.
 - Retrieval for the system prompt: last few turns verbatim, the rolling summary, and the top-k facts for the current message (FTS5 first; embeddings later if keyword search is not enough).
 
+## The local page and the state stream
+
+The main local page is one HTML page served by the runner on 127.0.0.1, and it holds no state of its own. It renders what the runner tells it: the orb, the transcript, the pending card.
+
+- **One socket for events.** The page opens a session-authenticated WebSocket on load and receives `ui.state` events: `{ seq, state, runId, detail? }`, where `state` is one of `offline | idle | listening | thinking | acting | waiting_approval | speaking | error`. The reducer takes the highest `seq` and ignores the rest.
+- **The state machine is the runner's.** States are emitted at the same points that write `runs`, `tool_calls` and `approvals` rows, so the orb cannot show one thing while the audit log shows another.
+- **Silence is `offline`.** A missed heartbeat (2 s) moves the page to `offline` rather than leaving the last state on screen. A calm face while the runner is gone is the one lie this page must never tell.
+- **A snapshot on connect.** The first message on the socket is the full current state plus any pending card, so a reload in the middle of an approval comes back to the same card and the same state.
+- **Two routes, two contracts.** `/` is the main page: orb, chat, cards. `/admin` is the keyring writer with no approval routes. Both check Host, Origin, the session token and JSON on writes; neither trusts the other's state.
+
+Voice in and out, the states and the fallbacks are in [05-presence.md](05-presence.md).
+
 ## The admin dashboard
 
 One page, served by the runner on loopback, whose job is to write secrets into the OS keyring and to say which ones are set. It is the only place in the product where a key is typed rather than read from an environment variable, so it is also the one place where a mistake hands away every account at once.

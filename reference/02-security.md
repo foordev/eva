@@ -83,6 +83,17 @@ A child is not a second agent with its own judgment. It is a job executor with a
 
 What this does not buy: a child with network access and a writable scratch directory can still be talked into something harmful inside its own narrow tool set. The boundary is the tool set and the card, the same boundary as everywhere else in this document.
 
+## Approvals on the local page
+
+The main local page shows approval cards, which makes it the one place where a click can authorise a command. It is authenticated like the dashboard and bound a second time to the card itself:
+
+- **The runner mints the card.** The page renders `{ id, hash, tool, input, tier, reason }` and never invents one. The hash is an HMAC over the card's fields with the session key, so a card whose content changed cannot be approved with an old hash.
+- **A decision proves it is about this card**: `{ id, hash, decision }` over the same session contract (loopback bind, Host, Origin, `x-eva-session`, JSON only, no CORS). A forged decision for another origin fails the contract; a replayed one fails because the id is single-use; a stale tab fails the hash.
+- **Decisions expire with the approval timeout**, and an expired card is `expired` in the audit log rather than a silent no.
+- **`by: "ui:keyboard"`** is the same trust level as the CLI. A browser page is not a remote channel: it only exists on this laptop.
+- **The page cannot grant anything else.** No bulk approve, no "always allow this tool", no route that changes a tier. Those are config edits, and config is a file.
+- **The microphone is a permission, not a listener.** `getUserMedia` is called only from a key-down gesture, the stream goes to the runner over the same session and nowhere else, the audio never touches disk, and there is no always-on capture and no wake word in v1. A page that could open the mic on load would be a bug worth a rollback on its own.
+
 ## The dashboard is a keyring writer, not an admin panel
 
 Every other surface in this product reads secrets that already exist. The dashboard is where they get typed, which makes it the highest-value target in the system and the one place where a cross-site request would be worth forging.
