@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { createInterface, type Interface } from "node:readline/promises";
-import { ConfigError, expandHome, loadConfig, type EvaConfig } from "@eva/config";
+import { ConfigError, describeProviders, egressHosts, expandHome, loadConfig, type EvaConfig } from "@eva/config";
 import { ask, type ApprovalRequest, type Approver } from "@eva/core";
 import { openDatabase, runsSummary, type EvaDatabase } from "@eva/memory";
 import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
@@ -180,6 +180,10 @@ async function main(): Promise<number> {
     console.log(`chat model ${config.roles.chat?.model ?? "(missing)"} fallback: ${config.roles.chat?.fallback.join(", ") || "none"}`);
     console.log(`approvals  medium at keyboard: ${policy.mediumAtKeyboard}`);
     console.log(`shell      ${config.shell.allowlist.join(" ")}`);
+    const providers = describeProviders(config);
+    console.log(`providers  ${providers.length === 0 ? "none configured" : ""}`);
+    for (const line of providers) console.log(`  ${line}`);
+    console.log(`egress     ${egressHosts(config).join(", ") || "no model host"}`);
     console.log(`runtime    bun ${Bun.version} on ${process.platform}/${process.arch}`);
     return 0;
   }

@@ -17,7 +17,7 @@ and not used.
 
 ```
 bun install
-bun test                 # 46 tests: policy, PTY, database, loop, CLI. No keys, no network.
+bun test                 # 57 tests: policy, PTY, database, loop, providers, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -38,6 +38,20 @@ and change one line:
 ```ts
 roles: { chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] } }
 ```
+
+**Anything that speaks the OpenAI shape is a config block, not a code change.**
+Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter or a gateway all look
+like this, and the model layer treats them exactly like a built-in provider:
+
+```ts
+providers: {
+  lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1", modelId: "qwen2.5-coder" },
+},
+roles: { chat: { model: "lmstudio" } }
+```
+
+`eva status` shows every provider, whether its key is set, and the host list the
+egress wrapper allows. It never prints a key.
 
 **What an approval looks like.** Reads inside the workspace run free. A write
 inside the workspace is medium and runs at the keyboard, asks from a remote

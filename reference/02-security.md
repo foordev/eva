@@ -40,6 +40,8 @@ Rules that matter more than the table:
 - Model provider keys: `.env` locally for development only, never committed; `.env.example` with names only. Once the runner is installed they move to the keyring too and `.env` stops being used.
 - Integration tokens (Google, Notion, Slack) live only in the OS keyring through libsecret: written once when an OAuth flow ends, read when a call needs them. Not in config, not in env, not in the SQLite database, not in a log line. Hyprland ships no Secret Service, so a Secret Service provider has to be installed and `libsecret` is the client that talks to it. Any provider works: `gnome-keyring`, KWallet or KeePassXC.
 - The agent cannot read `.env`, `~/.ssh`, `~/.aws`, `~/.config/gh` or a browser profile by tool call. Those paths are denied at the policy layer, before a job is created.
+- Provider keys are `env:NAME` references in config, and that is the only form the schema accepts, so a key cannot be pasted into a file that gets committed. A custom provider has no special path around that.
+- Provider errors are scrubbed before they reach a log line or the database: every resolved key value is replaced with `[redacted:NAME]`, plus a bearer-token and `sk-`-shaped catch-all. A provider that echoes the key back in a 401 body is the case this exists for, and it is a test, not a hope.
 - If a key ever appears in a transcript, the redactor replaces it and the run is flagged for rotation.
 
 ## Prompt injection, concretely
@@ -48,7 +50,7 @@ The agent will read things written by other people: source files, issues, web pa
 
 1. **Everything from a tool is fenced and labelled** in the prompt as untrusted content with its source. That reduces the odds, it does not remove the risk.
 2. **The policy engine never reads the model's intent.** It reads the tool name and the input. That is the actual defence: the injected instruction still has to become a tool call that passes the tier table.
-3. **Egress is an allowlist.** Outbound HTTP from the runner only reaches the model providers and the relay, plus whatever I add. An exfiltration attempt to an unknown host fails and shows up as a denied `http.fetch`. The AI SDK's DNS-pinned fetch transport does not run on Bun, so this wrapper is ours, and it is the only way out.
+3. **Egress is an allowlist, and the model hosts in it are derived from config, not chosen by a call.** Outbound HTTP from the runner only reaches the model providers and the relay, plus whatever I add. A custom openai-compatible provider contributes exactly one hostname, the one written in `providers.<name>.baseURL`, and only if a role names it; the list is computed at startup by `egressHosts` and printed by `eva status`. A custom provider is therefore an allowed egress path, not a bypass: same wrapper, same scheme check, same post-resolution IP check. Nothing a model or a page says can add a host. An exfiltration attempt to an unknown host fails and shows up as a denied `http.fetch`. The AI SDK's DNS-pinned fetch transport does not run on Bun, so this wrapper is ours, and it is the only way out.
 4. **Nothing from a tool result can change policy, config or the system prompt.** Those are loaded at startup, not from conversation.
 5. **A weekly look at the audit log** is part of using this thing, not an optional extra.
 

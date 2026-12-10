@@ -5,9 +5,14 @@ import { join } from "node:path";
 import {
   ConfigError,
   ConfigSchema,
+  createRedactor,
+  describeProviders,
+  egressHosts,
   expandHome,
   loadConfig,
   parseModelRef,
+  providerKind,
+  resolveModelRef,
   resolveSecret,
   roleChain,
 } from "../src/index";
@@ -66,5 +71,114 @@ describe("config", () => {
     expect(config.workspaceRoot).toBe(`${dir}/ws`);
     expect(roleChain(config, "chat")).toEqual(["stub/echo", "stub/boom"]);
     expect(() => roleChain(config, "summary")).toThrow(/No role "summary"/);
+  });
+});
+
+describe("the provider registry", () => {
+  const withProviders = (providers: unknown, model = "stub/echo") =>
+    ConfigSchema.safeParse({ roles: { chat: { model } }, providers });
+
+  test("a built-in name needs no kind, and its kind is its name", () => {
+    const parsed = ConfigSchema.parse({
+      roles: { chat: { model: "openai/gpt-5" } },
+      providers: { openai: { apiKey: "env:OPENAI_API_KEY" } },
+    });
+    expect(providerKind("openai", parsed.providers.openai)).toBe("openai");
+    expect(providerKind("stub", undefined)).toBe("stub");
+  });
+
+  test("an unlisted provider must say it is openai-compatible and give a baseURL", () => {
+    const missingKind = withProviders({ lmstudio: { baseURL: "http://127.0.0.1:1234/v1" } });
+    expect(missingKind.success).toBe(false);
+    const message = missingKind.success ? "" : missingKind.error.issues[0]?.message ?? "";
+    expect(message).toContain("openai-compatible");
+
+    const missingBase = withProviders({ lmstudio: { kind: "openai-compatible" } });
+    expect(missingBase.success).toBe(false);
+
+    const good = withProviders({
+      lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1" },
+    });
+    expect(good.success).toBe(true);
+  });
+
+  test("a baseURL that is not an http(s) URL is refused", () => {
+    expect(
+      withProviders({ local: { kind: "openai-compatible", baseURL: "file:///etc/passwd" } }).success,
+    ).toBe(false);
+    expect(withProviders({ local: { kind: "openai-compatible", baseURL: "not a url" } }).success).toBe(
+      false,
+    );
+  });
+
+  test("a key is a reference, never a value", () => {
+    expect(withProviders({ openai: { apiKey: "sk-live-abc123" } }).success).toBe(false);
+    expect(withProviders({ openai: { apiKey: "env:OPENAI_API_KEY" } }).success).toBe(true);
+  });
+
+  test("a provider can carry a default model id, so a role names it alone", () => {
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "ollama", fallback: ["ollama/other"] } },
+      providers: {
+        ollama: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
+      },
+    });
+    expect(resolveModelRef(config, "ollama")).toEqual({ provider: "ollama", modelId: "llama3.1" });
+    expect(resolveModelRef(config, "ollama/qwen2.5")).toEqual({
+      provider: "ollama",
+      modelId: "qwen2.5",
+    });
+    expect(() => resolveModelRef(config, "openai")).toThrow(/modelId/);
+  });
+
+  test("the egress allowlist is the model chain's hosts, and nothing else", () => {
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "local", fallback: ["anthropic/claude-sonnet-4-5"] } },
+      providers: {
+        local: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
+        unused: { kind: "openai-compatible", baseURL: "https://api.example.com/v1" },
+      },
+    });
+    expect(egressHosts(config)).toEqual(["127.0.0.1:11434", "api.anthropic.com"]);
+  });
+
+  test("the redactor scrubs resolved keys, bearer tokens and key-shaped strings", () => {
+    process.env.EVA_TEST_REDACT_KEY = "super-secret-value-1234";
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "local" } },
+      providers: {
+        local: {
+          kind: "openai-compatible",
+          baseURL: "http://127.0.0.1:11434/v1",
+          apiKey: "env:EVA_TEST_REDACT_KEY",
+        },
+      },
+    });
+    const redact = createRedactor(config);
+    expect(redact("Incorrect key super-secret-value-1234 provided")).toBe(
+      "Incorrect key [redacted:EVA_TEST_REDACT_KEY] provided",
+    );
+    expect(redact("Authorization: Bearer abcdef1234567890")).toBe("Authorization: Bearer [redacted]");
+    expect(redact("token sk-abcdefghijklmnop")).toBe("token [redacted]");
+  });
+
+  test("describeProviders says whether a key is set, never what it is", () => {
+    process.env.EVA_TEST_DESCRIBE_KEY = "another-secret-value-9876";
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "local" } },
+      providers: {
+        local: {
+          kind: "openai-compatible",
+          baseURL: "http://127.0.0.1:11434/v1",
+          apiKey: "env:EVA_TEST_DESCRIBE_KEY",
+          modelId: "llama3.1",
+        },
+        openai: { apiKey: "env:EVA_TEST_MISSING_KEY" },
+      },
+    });
+    const lines = describeProviders(config);
+    expect(lines.join("\n")).not.toContain("another-secret-value-9876");
+    expect(lines[0]).toContain("key set");
+    expect(lines[1]).toContain("key missing");
   });
 });

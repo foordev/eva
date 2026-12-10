@@ -4,7 +4,7 @@ Six milestones. Each one ends with something I can actually use, and an acceptan
 
 ## M0 - Skeleton and model layer
 
-**Status: built 10 December 2026.** `bun install`, `bun test` (46 tests) and `bun run typecheck` all pass on Bun 1.4.5 with no Node installed. What is proven and what is not: the loop, the fallback and the recording are proven against the stub provider; a real provider hop has not been run, because there is no API key on this machine yet. The fallback is exercised by a provider that throws on purpose, not by a real 401.
+**Status: built 10 December 2026.** `bun install`, `bun test` (57 tests) and `bun run typecheck` all pass on Bun 1.4.5 with no Node installed. What is proven and what is not: the loop, the fallback and the recording are proven against the stub provider, and the openai-compatible wire path is proven end to end against a local server that speaks the OpenAI shape (request, auth header, model id, streamed answer, token counts in the run row). A real vendor hop has not been run, because there is no API key on this machine yet. The fallback is exercised by a provider that throws on purpose, not by a real 401. One thing in this milestone's scope is not in the build: the standalone `http.fetch` tool. The allowlist it will consume is computed and printed today; the tool itself lands with the fetch work.
 
 Scope: Bun workspace (`bun install`, `bun.lock`), TypeScript, zod config, `packages/core` with a chat loop, `roles.chat` with one provider and one fallback, our own retry wrapper and `http.fetch`. A CLI that streams a reply.
 
@@ -15,6 +15,9 @@ Done when:
 - `runs` and `messages` rows exist for every turn, with token counts.
 - `bun test` runs the suite and nothing needs Node: no `node-pty`, no `ts-node`, no `--bun` shim.
 - The AI SDK's own path (streaming, one tool call, one provider hop and one fallback hop) runs under Bun, since the vendor documents no Bun support for it and this milestone is where that claim is either true or not.
+- A provider that is not in the built-in list works from a config block alone: a role pointed at a local OpenAI-compatible server answers, the request carries the key read from the environment, and the run row records the provider and the token counts.
+- A provider that echoes the key back in a 401 leaves no key in the run row, the error or the log, only `[redacted:NAME]`.
+- `eva status` lists every provider with its host and whether its key is set, plus the derived egress host list, and prints no key value.
 
 ## M1 - Tools and the policy engine
 

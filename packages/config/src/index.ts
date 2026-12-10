@@ -5,13 +5,62 @@
  */
 import { z } from "zod";
 
+/**
+ * Providers with a package of their own. Everything else is spoken to in the
+ * OpenAI shape, which is one code path for Ollama, LM Studio, vLLM, DeepSeek,
+ * Together, OpenRouter, Groq and any gateway.
+ */
+export const BUILT_IN_PROVIDERS = ["anthropic", "openai", "stub"] as const;
+export type BuiltInProvider = (typeof BUILT_IN_PROVIDERS)[number];
+export type ProviderKind = BuiltInProvider | "openai-compatible";
+
+/**
+ * A key is a reference, never a value. `env:NAME` is the only accepted form, so
+ * a key cannot end up in the repo, in a config dump or in a log line.
+ */
+const SecretRef = z
+  .string()
+  .regex(
+    /^env:[A-Za-z_][A-Za-z0-9_]*$/,
+    'must be a reference like "env:DEEPSEEK_API_KEY", never the key itself',
+  );
+
 export const ProviderSchema = z.object({
-  /** `env:NAME` or a literal. Literals are allowed but discouraged. */
-  apiKey: z.string().optional(),
+  /**
+   * Omit it for a built-in name. Any other name needs `"openai-compatible"`
+   * plus a baseURL, which is what makes the long tail one code path.
+   */
+  kind: z.enum(["anthropic", "openai", "stub", "openai-compatible"]).optional(),
+  apiKey: SecretRef.optional(),
   baseURL: z.string().optional(),
   headers: z.record(z.string(), z.string()).optional(),
+  /** Default model id, so a role can name the provider alone: `model: "ollama"`. */
+  modelId: z.string().min(1).optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderSchema>;
+
+function isBuiltIn(name: string): name is BuiltInProvider {
+  return (BUILT_IN_PROVIDERS as readonly string[]).includes(name);
+}
+
+/** The kind an entry is, once the name and an explicit `kind` are both considered. */
+export function providerKind(name: string, entry: ProviderConfig | undefined): ProviderKind {
+  if (entry?.kind) return entry.kind;
+  return isBuiltIn(name) ? name : "openai-compatible";
+}
+
+function checkURL(value: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return "is not a URL";
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return "must be http or https";
+  }
+  return null;
+}
 
 export const RoleSchema = z.object({
   /** `provider/model-id`, the same string the AI SDK accepts. */
@@ -48,6 +97,32 @@ export const ConfigSchema = z.object({
   loop: z
     .object({ maxSteps: z.number().int().positive().default(12) })
     .prefault({}),
+}).superRefine((config, ctx) => {
+  for (const [name, entry] of Object.entries(config.providers)) {
+    const kind = providerKind(name, entry);
+    const at = ["providers", name];
+    if (!entry.kind && !isBuiltIn(name)) {
+      ctx.addIssue({
+        code: "custom",
+        path: at,
+        message:
+          `is not a built-in provider. Add kind: "openai-compatible" and a baseURL, ` +
+          `which covers Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter and any gateway.`,
+      });
+      continue;
+    }
+    if (kind === "openai-compatible" && !entry.baseURL) {
+      ctx.addIssue({
+        code: "custom",
+        path: [...at, "baseURL"],
+        message: 'is required for an openai-compatible provider, for example "http://127.0.0.1:11434/v1"',
+      });
+    }
+    if (entry.baseURL) {
+      const problem = checkURL(entry.baseURL);
+      if (problem) ctx.addIssue({ code: "custom", path: [...at, "baseURL"], message: problem });
+    }
+  }
 });
 export type EvaConfig = z.infer<typeof ConfigSchema>;
 /** What a config file is allowed to leave out. */
@@ -93,6 +168,96 @@ export function parseModelRef(ref: string): ModelRef {
     );
   }
   return { provider: ref.slice(0, slash), modelId: ref.slice(slash + 1) };
+}
+
+/**
+ * `anthropic/claude-x`, or just `ollama` when the provider declares a default
+ * `modelId`. The short form exists so a local endpoint is one config line rather
+ * than a model name repeated in every role.
+ */
+export function resolveModelRef(config: EvaConfig, ref: string): ModelRef {
+  if (!ref.includes("/")) {
+    const entry = config.providers[ref];
+    if (entry?.modelId) return { provider: ref, modelId: entry.modelId };
+    throw new ConfigError(
+      `Model "${ref}" names no model id. Write "${ref}/<model-id>", or set providers.${ref}.modelId.`,
+    );
+  }
+  return parseModelRef(ref);
+}
+
+/**
+ * The hosts the model layer may reach, derived from the roles and nothing else.
+ * This is the list the guarded fetch wrapper consumes: a custom provider is
+ * allowed because a human wrote it in config, not because a call asked for it,
+ * and a provider no role names is not reachable at all.
+ */
+export function egressHosts(config: EvaConfig): string[] {
+  const hosts = new Set<string>();
+  for (const role of Object.values(config.roles)) {
+    for (const ref of [role.model, ...role.fallback]) {
+      const { provider } = resolveModelRef(config, ref);
+      const entry = config.providers[provider];
+      const kind = providerKind(provider, entry);
+      if (kind === "stub") continue;
+      if (entry?.baseURL) {
+        hosts.add(new URL(entry.baseURL).host);
+        continue;
+      }
+      if (kind === "anthropic") hosts.add("api.anthropic.com");
+      else if (kind === "openai") hosts.add("api.openai.com");
+    }
+  }
+  return [...hosts].sort();
+}
+
+/**
+ * Values that must never reach a log line, an error message or a database row.
+ * Collected from the environment through the config's `env:NAME` references, so
+ * the config file itself still holds no secret.
+ */
+export function secretValues(config: EvaConfig): Array<{ name: string; value: string }> {
+  const found = new Map<string, string>();
+  for (const entry of Object.values(config.providers)) {
+    if (entry.apiKey?.startsWith("env:")) {
+      const name = entry.apiKey.slice(4);
+      const value = process.env[name];
+      if (value && value.length >= 6) found.set(name, value);
+    }
+    for (const [header, value] of Object.entries(entry.headers ?? {})) {
+      if (/authorization|api[-_]?key|token|secret/i.test(header) && value.length >= 6) {
+        found.set(header, value);
+      }
+    }
+  }
+  return [...found.entries()].map(([name, value]) => ({ name, value }));
+}
+
+/** Scrubs every known secret, plus anything shaped like a bearer token or a key. */
+export function createRedactor(config: EvaConfig): (text: string) => string {
+  const secrets = secretValues(config);
+  return (text) => {
+    let out = text;
+    for (const { name, value } of secrets) out = out.split(value).join(`[redacted:${name}]`);
+    out = out.replace(/(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi, "$1[redacted]");
+    out = out.replace(/\b(sk|pk|rk|gsk|xai)-[A-Za-z0-9_-]{8,}/g, "[redacted]");
+    return out;
+  };
+}
+
+/** One safe line per provider for `eva status`. Never includes a key. */
+export function describeProviders(config: EvaConfig): string[] {
+  return Object.entries(config.providers).map(([name, entry]) => {
+    const kind = providerKind(name, entry);
+    const where = entry.baseURL ? new URL(entry.baseURL).host : kind;
+    const key = entry.apiKey
+      ? process.env[entry.apiKey.slice(4)]
+        ? "key set"
+        : "key missing"
+      : "no key";
+    const model = entry.modelId ? ` model ${entry.modelId}` : "";
+    return `${name.padEnd(12)} ${kind.padEnd(18)} ${where} ${key}${model}`;
+  });
 }
 
 /** Load eva.config.ts (or a path given on the command line) and validate it. */

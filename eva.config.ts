@@ -19,8 +19,17 @@ const config: EvaConfigInput = {
   providers: {
     anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },
     openai: { apiKey: "env:OPENAI_API_KEY" },
-    groq: { apiKey: "env:GROQ_API_KEY", baseURL: "https://api.groq.com/openai/v1" },
-    ollama: { baseURL: "http://127.0.0.1:11434/v1" },
+    // Anything without a package of its own is one openai-compatible block:
+    // baseURL, an optional key reference, optional headers, optional default model.
+    groq: {
+      kind: "openai-compatible",
+      apiKey: "env:GROQ_API_KEY",
+      baseURL: "https://api.groq.com/openai/v1",
+    },
+    ollama: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
+    // lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1" },
+    // deepseek: { kind: "openai-compatible", apiKey: "env:DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com/v1" },
+    // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
   },
 };
 

@@ -32,6 +32,10 @@ Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-archi
 
 **Still open:** which providers get wired first, and the cap number. Whether the cap is a hard stop or a warning is settled: hard stop.
 
+**Any provider, not just the listed ones.** The config registry takes a built-in name (anthropic, openai, stub) or one openai-compatible block: baseURL, an optional key reference, optional headers, an optional default model. Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter and any gateway are that same block, so the long tail is one code path rather than a growing list, and a custom provider reaches the loop as the same model object the built-ins do: fallback, token accounting and the run row cannot tell them apart. Keys are `env:NAME` references and that is the only accepted form.
+
+**A custom baseURL is an egress path, not a hole in the allowlist.** The model hosts are derived from the roles at startup, so a provider's host is allowed because a human wrote it in config, a provider no role names is not reachable, and a custom provider gets no exemption from the guarded fetch wrapper. `eva status` prints the resulting host list. Detail in [01-architecture](reference/01-architecture.md) and [02-security](reference/02-security.md).
+
 **Caveat from the verification pass:** the AI SDK lists Bun as a supported package manager, but it publishes no Bun support statement for the SDK itself and `vercel/ai` carries open Bun-specific bugs. "The SDK runs on Bun" is therefore a test eva has to pass at M0, not a vendor promise. The fallback is [open question 19](reference/04-open-questions.md).
 
 Reference: [01-architecture](reference/01-architecture.md)

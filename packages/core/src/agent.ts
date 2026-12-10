@@ -5,7 +5,7 @@
  * classification is not the same on every runtime.
  */
 import { isStepCount, streamText } from "ai";
-import { roleChain, type EvaConfig } from "@eva/config";
+import { createRedactor, roleChain, type EvaConfig } from "@eva/config";
 import {
   createConversation,
   finishRun,
@@ -54,6 +54,10 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
   const runId = startRun(db, conversationId);
   options.onEvent?.({ type: "run", runId });
 
+  // A provider error can echo the request back, headers included. Nothing that
+  // reaches the log, the run row or the fallback event passes through unscrubbed.
+  const redact = createRedactor(config);
+
   const chain = roleChain(config, "chat");
   let lastError: Error | undefined;
 
@@ -80,12 +84,19 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
     let emitted = false;
     try {
       const { model } = resolveModel(ref, config, options.modelOptions);
+      // The SDK reports a provider failure through onError and ends the text
+      // stream quietly, so without this a dead provider would look like an empty
+      // answer recorded as a success.
+      let streamError: Error | undefined;
       const result = streamText({
         model,
         system: SYSTEM_PROMPT,
         prompt,
         tools: hostTools.tools,
         stopWhen: isStepCount(config.loop.maxSteps),
+        onError: ({ error }) => {
+          streamError = error instanceof Error ? error : new Error(String(error));
+        },
       });
 
       let text = "";
@@ -94,6 +105,7 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
         text += delta;
         options.onText?.(delta);
       }
+      if (streamError) throw streamError;
 
       const usage = await result.usage;
       const steps = (await result.steps).length;
@@ -131,7 +143,8 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
 
       return { text, model: ref, runId, conversationId, steps, toolCalls };
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+      const raw = error instanceof Error ? error.message : String(error);
+      lastError = new Error(redact(raw));
       // Once text has reached the user, a silent restart would be a lie.
       if (emitted) break;
       if (next) options.onEvent?.({ type: "fallback", from: ref, to: next, error: lastError.message });

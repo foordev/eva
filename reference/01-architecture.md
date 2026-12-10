@@ -69,11 +69,43 @@ export default defineConfig({
   providers: {
     anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },
     openai:    { apiKey: "env:OPENAI_API_KEY" },
-    ollama:    { baseURL: "http://127.0.0.1:11434/v1" },
+    ollama:    { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1" },
   },
   policy: "policy.ts",
 });
 ```
+
+### The provider registry
+
+A provider entry is either a name with a package of its own or one openai-compatible block. The block is the whole long tail: Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter, Groq, or a gateway in front of any of them.
+
+```ts
+providers: {
+  anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },                  // built-in, no kind needed
+  ollama:    { kind: "openai-compatible",                          // everything else looks like this
+               baseURL: "http://127.0.0.1:11434/v1",
+               modelId: "llama3.1" },                              // optional default, so a role can say "ollama"
+  openrouter:{ kind: "openai-compatible",
+               baseURL: "https://openrouter.ai/api/v1",
+               apiKey: "env:OPENROUTER_API_KEY",
+               headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
+}
+```
+
+Three properties make this one code path rather than a growing list:
+
+- **Same interface.** A custom provider is built with `createOpenAICompatible` and returns the same `LanguageModel` the built-ins do, so fallback, token accounting and the run row cannot tell them apart.
+- **Same validation.** An entry that is not a built-in name and has no `kind: "openai-compatible"` is a config error, and a `baseURL` that is not http or https is refused. Nothing is inferred from a name that might mean something else next year.
+- **Same secret rule.** `apiKey` must be `env:NAME`, the only accepted form, so a key cannot be pasted into a config file that gets committed.
+
+### A custom baseURL is an egress path, not a hole
+
+A custom provider points at a host of the user's choosing, which is exactly what an allowlist is for and exactly what an injection would like to create. So the host is allowed deliberately:
+
+- The allowlist is **derived from the roles at startup** (`egressHosts` in `@eva/config`): every provider a role or a fallback names contributes its host, and nothing else does. A provider that is configured but used by no role is not reachable.
+- The list is computed from a file a human edits. A model cannot add a provider, and a web page cannot either.
+- There is no bypass. A custom provider does not get an exemption from the guarded fetch wrapper; it gets one hostname in the list, with the same scheme and post-resolution IP checks as everything else.
+- `eva status` prints the resulting host list, so the egress surface is one command away.
 
 Rules that keep this honest:
 

@@ -1,13 +1,23 @@
 /**
- * Model resolution: one string in config becomes a language model. The provider
- * packages are real dependencies, so a missing one is a type error rather than a
- * surprise at runtime, and a missing key is a sentence a human can act on.
+ * Model resolution: one string in config becomes a language model, whether the
+ * provider has a package of its own or is any OpenAI-compatible endpoint. The
+ * registry lives in @eva/config, so a custom provider is a config entry rather
+ * than a code change, and it lands on the same LanguageModel interface as the
+ * built-ins: fallback, token accounting and the audit row cannot tell them
+ * apart.
  */
 import type { LanguageModel } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { ConfigError, parseModelRef, resolveSecret, type EvaConfig } from "@eva/config";
+import {
+  ConfigError,
+  providerKind,
+  resolveModelRef,
+  resolveSecret,
+  type EvaConfig,
+  type ProviderConfig,
+} from "@eva/config";
 import { createStubModel, type StubScript } from "./stub-provider";
 
 export type ResolvedModel = { ref: string; model: LanguageModel };
@@ -18,40 +28,53 @@ export type ModelOptions = {
 };
 
 export function resolveModel(ref: string, config: EvaConfig, options: ModelOptions = {}): ResolvedModel {
-  const { provider, modelId } = parseModelRef(ref);
-  const providerConfig = config.providers[provider];
+  const { provider, modelId } = resolveModelRef(config, ref);
+  const entry: ProviderConfig | undefined = config.providers[provider];
+  const kind = providerKind(provider, entry);
+  const label = `${ref} apiKey`;
 
-  if (provider === "stub") {
+  if (kind === "stub") {
     return { ref, model: createStubModel(modelId, options.stubScript ?? []) };
   }
 
-  if (provider === "anthropic") {
-    const apiKey = resolveSecret(providerConfig?.apiKey ?? "env:ANTHROPIC_API_KEY", `${ref} apiKey`);
+  if (kind === "anthropic") {
+    const apiKey = resolveSecret(entry?.apiKey ?? "env:ANTHROPIC_API_KEY", label);
     return {
       ref,
-      model: createAnthropic({ apiKey, headers: providerConfig?.headers })(modelId),
+      model: createAnthropic({
+        apiKey,
+        headers: entry?.headers,
+        ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
+      })(modelId),
     };
   }
 
-  if (provider === "openai") {
-    const apiKey = resolveSecret(providerConfig?.apiKey ?? "env:OPENAI_API_KEY", `${ref} apiKey`);
-    return { ref, model: createOpenAI({ apiKey, headers: providerConfig?.headers })(modelId) };
+  if (kind === "openai") {
+    const apiKey = resolveSecret(entry?.apiKey ?? "env:OPENAI_API_KEY", label);
+    return {
+      ref,
+      model: createOpenAI({
+        apiKey,
+        headers: entry?.headers,
+        ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
+      })(modelId),
+    };
   }
 
-  // Everything else is spoken to in the OpenAI shape: Groq, DeepSeek, xAI,
-  // OpenRouter, Ollama, vLLM, and anything else with a compatible endpoint.
-  if (!providerConfig?.baseURL) {
+  // One code path for the long tail: Ollama, LM Studio, vLLM, DeepSeek,
+  // Together, OpenRouter, Groq, or a gateway in front of any of them.
+  if (!entry?.baseURL) {
     throw new ConfigError(
-      `Provider "${provider}" needs a baseURL in config.providers.${provider}, ` +
-        `unless it is one of the built-in names (anthropic, openai, stub).`,
+      `Provider "${provider}" needs a baseURL in config.providers.${provider}. ` +
+        `Built-in providers are: anthropic, openai, stub.`,
     );
   }
-  const apiKey = resolveSecret(providerConfig.apiKey, `${ref} apiKey`);
+  const apiKey = resolveSecret(entry.apiKey, label);
   const compatible = createOpenAICompatible({
     name: provider,
-    baseURL: providerConfig.baseURL,
+    baseURL: entry.baseURL,
     ...(apiKey ? { apiKey } : {}),
-    ...(providerConfig.headers ? { headers: providerConfig.headers } : {}),
+    ...(entry.headers ? { headers: entry.headers } : {}),
   });
   return { ref, model: compatible(modelId) };
 }
