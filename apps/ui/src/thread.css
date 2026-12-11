@@ -37,3 +37,15 @@
 [data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover {
   background: rgba(139, 123, 255, 0.5);
 }
+
+/* No preflight on this page, so the components' bare <button>s would otherwise
+   keep the browser's default chrome. The close affordance is the only one that
+   does not set its own background. */
+[data-slot="dialog-close"] {
+  background: transparent;
+  border: 0;
+  color: #6e7390;
+  cursor: pointer;
+}
+[data-slot="dialog-close"]:hover { color: #c9cde6; }
+[data-slot="button"] { font-family: inherit; cursor: pointer; }

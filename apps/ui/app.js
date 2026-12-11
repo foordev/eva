@@ -14,7 +14,6 @@
   const stopButton = document.getElementById("stop");
   const cardSlot = document.getElementById("card-slot");
   const chatsBox = document.getElementById("chats");
-  const dialog = document.getElementById("dialog");
 
   let seq = 0;
   let state = "offline";
@@ -136,43 +135,23 @@
     deny.focus();
   }
 
-  // One dialog for the page: an error, or a confirmation. It is the only place
-  // that asks for a decision, and it can only answer yes or no to a question the
-  // runner raised.
+  // One dialog for the page: an error, a confirmation, or a wait. It is the only
+  // place that asks for a decision, and it can only answer yes or no to a
+  // question the runner raised. The panel itself is shadcn's Dialog, mounted by
+  // apps/ui/src/dialog-island.tsx; the page only says what to ask.
   function showDialog(options) {
-    document.getElementById("dialog-kind").textContent = options.kind || "";
-    document.getElementById("dialog-title").textContent = options.title;
-    document.getElementById("dialog-text").textContent = options.text || "";
-    const cancel = document.getElementById("dialog-cancel");
-    const confirm = document.getElementById("dialog-confirm");
-    cancel.hidden = !options.confirm;
-    cancel.textContent = options.cancelLabel || "cancel";
-    confirm.textContent = options.confirmLabel || "close";
-    return new Promise((resolve) => {
-      const done = (value) => {
-        dialog.close();
-        resolve(value);
-      };
-      cancel.onclick = () => done(false);
-      confirm.onclick = () => done(options.confirm ? true : undefined);
-      dialog.oncancel = (event) => {
-        event.preventDefault();
-        done(false);
-      };
-      dialog.showModal();
-      (options.confirm ? cancel : confirm).focus();
-    });
+    return window.evaDialog.show(options);
   }
 
-  // A rate limit is a wait, not a failure, so it gets a dialog with a live
-  // countdown and one button that stops the run. It closes itself the moment
-  // the runner says something else happened, so it never sits over an answer.
+  // A rate limit is a wait, not a failure, so it gets the same dialog with a live
+  // countdown and one button that stops the run. It closes itself the moment the
+  // runner says something else happened, so it never sits over an answer.
   let waitingTimer = null;
   function closeWaiting() {
     if (waitingTimer === null) return;
     clearInterval(waitingTimer);
     waitingTimer = null;
-    if (dialog.open) dialog.close();
+    window.evaDialog.close();
   }
 
   function showWaiting(event) {
@@ -184,31 +163,28 @@
       const capped = event.capped ? ` (capped from ${asked}s)` : "";
       return `${event.provider} is rate limiting. eva waits ${wait}s${capped}, then tries again: attempt ${event.attempt + 1} of ${event.attempts}. ${left}s left.`;
     };
-    document.getElementById("dialog-kind").textContent = "waiting on the provider";
-    document.getElementById("dialog-title").textContent = "Not stuck, waiting";
-    const text = document.getElementById("dialog-text");
-    text.textContent = line();
-    const cancel = document.getElementById("dialog-cancel");
-    const confirm = document.getElementById("dialog-confirm");
-    cancel.hidden = true;
-    confirm.textContent = "stop the run";
-    confirm.onclick = () => {
-      closeWaiting();
-      void fetch("/api/stop", {
-        method: "POST",
-        headers: { "x-eva-session": token, "content-type": "application/json" },
-        body: "{}",
-      }).catch(() => null);
-    };
-    dialog.oncancel = (e) => e.preventDefault();
-    if (!dialog.open) dialog.showModal();
+    void window.evaDialog.show({
+      kind: "waiting on the provider",
+      title: "Not stuck, waiting",
+      text: line(),
+      confirmLabel: "stop the run",
+      pinned: true,
+      onConfirm: () => {
+        closeWaiting();
+        void fetch("/api/stop", {
+          method: "POST",
+          headers: { "x-eva-session": token, "content-type": "application/json" },
+          body: "{}",
+        }).catch(() => null);
+      },
+    });
     clearInterval(waitingTimer);
     waitingTimer = setInterval(() => {
       if (Date.now() >= until) {
-        text.textContent = `${event.provider} is still limiting. Sending the retry now.`;
+        window.evaDialog.setText(`${event.provider} is still limiting. Sending the retry now.`);
         return;
       }
-      text.textContent = line();
+      window.evaDialog.setText(line());
     }, 500);
   }
 

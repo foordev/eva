@@ -124,6 +124,7 @@ const STATIC: Record<string, string> = {
   // The React build of the chat column: shadcn's AI Elements message list.
   // Built by `bun run build` in apps/ui, so it is absent from a bare checkout.
   "/thread.js": "dist/thread.js",
+  "/dialog.js": "dist/dialog.js",
   "/thread.css": "dist/thread.css",
   "/ui-next": "ui-next.html",
   "/ui-next.js": "dist/ui-next.js",

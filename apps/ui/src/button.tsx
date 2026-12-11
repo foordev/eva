@@ -8,7 +8,8 @@ import { cn } from "./cn";
  */
 const variants = {
   secondary: "border border-border bg-muted text-foreground hover:bg-accent",
-  ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+  outline: "border border-border bg-transparent text-foreground hover:bg-muted",
+  ghost: "border-0 bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
 } as const;
 
 const sizes = {
@@ -26,7 +27,7 @@ export function Button({
     <button
       data-slot="button"
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 transition-colors disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex appearance-none items-center justify-center gap-1.5 bg-transparent transition-colors disabled:pointer-events-none disabled:opacity-50",
         variants[variant],
         sizes[size],
         className

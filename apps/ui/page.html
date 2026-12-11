@@ -9,7 +9,7 @@
 </head>
 <body data-state="idle">
 <div class="frame">
-  <div class="grid" aria-hidden="true"></div>
+  <div class="backdrop-grid" aria-hidden="true"></div>
   <div class="floor" aria-hidden="true"></div>
   <div class="vignette" aria-hidden="true"></div>
 
@@ -69,19 +69,9 @@
     <button type="button" id="stop" class="pill">stop</button>
   </footer>
   <audio id="player" hidden></audio>
-  <dialog id="dialog" class="dialog">
-    <div class="dialog-body">
-      <div class="dialog-kind" id="dialog-kind"></div>
-      <h2 id="dialog-title"></h2>
-      <pre id="dialog-text"></pre>
-      <div class="dialog-actions">
-        <button type="button" id="dialog-cancel" class="ghost">cancel</button>
-        <button type="button" id="dialog-confirm">close</button>
-      </div>
-    </div>
-  </dialog>
 </div>
 <script src="/thread.js"></script>
+<script src="/dialog.js"></script>
 <script src="/orb.js"></script>
 <script src="/app.js"></script>
 </body>

@@ -42,9 +42,9 @@ html, body {
 
 /* The grid: a flat one over the whole frame, and a floor that recedes, so the
    presence sits in a space rather than on a background. */
-.grid, .floor, .vignette { position: absolute; inset: 0; pointer-events: none; }
+.backdrop-grid, .floor, .vignette { position: absolute; inset: 0; pointer-events: none; }
 
-.grid {
+.backdrop-grid {
   background-image:
     linear-gradient(to right, var(--hair-2) 1px, transparent 1px),
     linear-gradient(to bottom, var(--hair-2) 1px, transparent 1px);
@@ -288,42 +288,5 @@ body[data-state="offline"] { filter: saturate(0.35) brightness(0.82); }
 .card.chat button.remove:hover { color: var(--red); border-color: rgba(255,93,93,0.4); }
 
 /* the dialog: the same shape as the rest of the page, not a browser alert */
-.dialog {
-  border: 1px solid var(--hair);
-  background: linear-gradient(180deg, rgba(18,20,34,0.98), rgba(10,11,20,0.98));
-  color: var(--ink);
-  padding: 0;
-  max-width: 34rem;
-  width: calc(100% - 4rem);
-  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7);
-}
-.dialog::backdrop { background: rgba(4, 5, 12, 0.72); backdrop-filter: blur(3px); }
-.dialog-body { padding: 22px 24px 18px; display: flex; flex-direction: column; gap: 12px; }
-.dialog-kind { font: 500 9.5px/1 var(--sans); letter-spacing: 0.28em; text-transform: uppercase; color: var(--red); }
-.dialog h2 { margin: 0; font: 500 16px/1.35 var(--sans); color: var(--ink); letter-spacing: 0.01em; }
-.dialog pre {
-  margin: 0;
-  font: 400 12px/1.6 var(--mono);
-  color: #cfd4ea;
-  background: rgba(0, 0, 0, 0.35);
-  border-left: 2px solid rgba(255, 93, 93, 0.55);
-  padding: 10px 12px;
-  max-height: 40vh;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.dialog-actions button {
-  font: 500 10px/1 var(--sans);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  padding: 10px 16px;
-  background: transparent;
-  border: 1px solid var(--hair);
-  color: var(--dim);
-  cursor: pointer;
-}
-.dialog-actions button:hover { color: var(--ink); }
-.dialog-actions button.ghost[hidden] { display: none; }
-.dialog-actions button#dialog-confirm { border-color: rgba(255, 93, 93, 0.5); color: #ffc9c9; }
+/* The dialog is shadcn's Dialog, mounted by src/dialog-island.tsx. Its panel,
+   overlay and focus handling are the component's, so there is nothing here. */
