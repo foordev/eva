@@ -132,3 +132,45 @@ describe("the override file", () => {
     expect(runtime.error).toContain("no key set");
   });
 });
+
+describe("an override file that cannot be trusted", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "eva-roles-bad-"));
+
+  test("a hand-written file that names no provider is ignored, and the config model answers", () => {
+    const path = join(dir(), "roles.json");
+    writeFileSync(path, JSON.stringify({ chat: "not-a-provider/whatever", worker: "", summary: 42 }));
+    const base = ConfigSchema.parse({
+      roles: { chat: { model: "stub/echo" }, worker: { model: "stub/echo" } },
+      overrides: { roles: path },
+      providers: { stub: { kind: "stub", models: ["echo"] } },
+    });
+    const runtime = runtimeConfig(base);
+    // The default is in force for every role, and the reason is kept.
+    expect(runtime.config.roles.chat?.model).toBe("stub/echo");
+    expect(runtime.config.roles.worker?.model).toBe("stub/echo");
+    expect(runtime.error).toContain("not-a-provider");
+    expect(activeModel(base, "chat")).toBe("stub/echo");
+  });
+
+  test("a file that is not JSON at all is ignored with the reason", () => {
+    const path = join(dir(), "roles.json");
+    writeFileSync(path, "this is not json {");
+    const base = ConfigSchema.parse({
+      roles: { chat: { model: "stub/echo" } },
+      overrides: { roles: path },
+      providers: { stub: { kind: "stub", models: ["echo"] } },
+    });
+    expect(activeModel(base, "chat")).toBe("stub/echo");
+    expect(runtimeConfig(base).error).toContain("not valid JSON");
+  });
+
+  test("a bad write is refused before it lands, so the file on disk still stands", () => {
+    const path = join(dir(), "roles.json");
+    writeRoleOverride(path, { chat: "stub/echo" });
+    expect(() => writeRoleOverride(path, { chat: "" })).toThrow(/empty chat role/);
+    expect(() => writeRoleOverride(path, { chat: "no-slash" })).toThrow(/not provider\/model/);
+    expect(() => writeRoleOverride(path, { chat: "/leading" })).toThrow(/not provider\/model/);
+    // The refusal left the good file alone.
+    expect(readRoleOverride(path).override.chat).toBe("stub/echo");
+  });
+});

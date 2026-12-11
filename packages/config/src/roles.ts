@@ -60,8 +60,26 @@ export function readRoleOverride(path: string): OverrideRead {
   }
 }
 
-/** Whole-file replace through a rename, so a crash cannot leave half a choice. */
+/**
+ * Whole-file replace through a rename, so a crash cannot leave half a choice.
+ *
+ * A value that is not a `provider/model` string is refused before it is written,
+ * because the file is read by every run: a bad write here is not one bad run, it
+ * is every run until someone notices. The read path still defends itself (see
+ * `runtimeConfig`), so a file edited by hand cannot break a run either.
+ */
 export function writeRoleOverride(path: string, override: RoleOverride): void {
+  for (const role of ROLE_NAMES) {
+    const value = override[role];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new Error(`refusing to write an empty ${role} role; delete the key instead`);
+    }
+    const slash = value.indexOf("/");
+    if (slash < 1 || slash === value.length - 1) {
+      throw new Error(`refusing to write "${value}" for ${role}: it is not provider/model`);
+    }
+  }
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(override, null, 2)}\n`, "utf8");

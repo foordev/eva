@@ -36,6 +36,7 @@
   let state = "offline";
   let card = null;
   let lastSeen = 0;
+  let connected = false;
   let streaming = null;
   let voice = { stt: false, tts: false };
   let recorder = null;
@@ -70,6 +71,9 @@
     el("state-name").textContent = next.replace("_", " ");
     el("state-note").textContent = note;
     el("bar-text").textContent = next.replace("_", " ");
+    // The bar carries the reason the page is not live, and drops it when it is.
+    if (next === "offline") el("bar-note").textContent = note;
+    else if (el("bar-note").textContent === STATE_NOTE.offline) el("bar-note").textContent = "";
     el("head-state").textContent = next.replace("_", " ");
     el("t-state").textContent = next.replace("_", " ");
     el("bar-dot").className = `dot ${next === "waiting_approval" ? "" : next === "error" ? "error" : next === "idle" ? "" : "running"}`;
@@ -277,6 +281,12 @@
         el("t-model").textContent = String(snap.model);
         el("head-model").textContent = String(snap.model);
       }
+      el("t-override").textContent = snap.override ? "ignored" : "none";
+      const overrideNote = el("override-note");
+      overrideNote.hidden = !snap.override;
+      overrideNote.textContent = snap.override
+        ? `the roles override was ignored, so the config's model is answering: ${snap.override}`
+        : "";
       if (snap.voice) {
         voice = snap.voice;
         // The control exists only when a recogniser does. A button that cannot
@@ -353,6 +363,10 @@
 
   function connect() {
     const source = new EventSource(`/events?t=${encodeURIComponent(token)}`);
+    source.onopen = () => {
+      connected = true;
+      el("t-stream").textContent = "live";
+    };
     source.onmessage = (message) => {
       try {
         handle(JSON.parse(message.data));
@@ -361,9 +375,25 @@
       }
     };
     source.onerror = () => {
-      el("t-stream").textContent = "reconnecting";
+      el("t-stream").textContent = connected ? "reconnecting" : "no stream";
+      if (!connected) reportNoStream();
     };
   }
+
+  /**
+   * A page that cannot reach the runner says so. "connecting" held forever over
+   * a runner that is not there is the same lie as a calm orb over a blocked run.
+   */
+  function reportNoStream() {
+    if (connected) return;
+    el("t-stream").textContent = "no stream";
+    el("head-state").textContent = "offline";
+    el("bar-text").textContent = "offline";
+    el("bar-note").textContent = "the runner is not answering: reload once it is back";
+  }
+
+  // If the first frame never arrives, say that rather than waiting forever.
+  setTimeout(reportNoStream, 4000);
 
   // The watchdog: a stream that has gone quiet is offline, whatever it last said.
   setInterval(() => {

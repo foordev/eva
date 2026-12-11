@@ -15,7 +15,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } from "@eva/core";
-import { activeModel, expandHome, type EvaConfig } from "@eva/config";
+import { activeModel, runtimeConfig, expandHome, type EvaConfig } from "@eva/config";
 import {
   countFacts,
   deleteConversation,
@@ -211,6 +211,9 @@ export function startPage(options: PageOptions): PageHandle {
     // The model actually in force, override included, so the page and the
     // terminal cannot disagree about which one is answering.
     model: activeModel(options.config, "chat", options.store),
+    // Why a roles override was ignored, when one was. Silence here is how a
+    // person ends up staring at a model they did not choose.
+    override: runtimeConfig(options.config, options.store).error ?? null,
     facts: countFacts(options.db),
     wakes: pendingWakes(options.db).length,
     workspace: expandHome(options.config.workspaceRoot),

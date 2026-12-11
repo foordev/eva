@@ -227,6 +227,25 @@ describe("the page's telemetry", () => {
   });
 });
 
+describe("an override the runner had to ignore", () => {
+  test("the page is told the model in force and why the file was skipped", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-page-roles-"));
+    const rolesPath = join(dir, "roles.json");
+    // A hand-written file naming a provider this config does not have.
+    require("node:fs").writeFileSync(rolesPath, JSON.stringify({ chat: "ghost/model-x" }));
+    const withOverride = ConfigSchema.parse({
+      roles: { chat: { model: "stub/echo" }, worker: { model: "stub/echo" } },
+      workspaceRoot: "/tmp/eva-page-ws",
+      overrides: { roles: rolesPath },
+    });
+    page = startPage({ config: withOverride, db: openDatabase(":memory:"), policy, port: 0 });
+    const state = (await (await get(page, "/api/state")).json()) as { model: string; override: string | null };
+    // The config's model answers, and the page can say why the file was skipped.
+    expect(state.model).toBe("stub/echo");
+    expect(state.override).toContain("ghost");
+  });
+});
+
 describe("the page a fresh clone serves", () => {
   test("every script and stylesheet the page names is served, not a 500", async () => {
     const handle = open();

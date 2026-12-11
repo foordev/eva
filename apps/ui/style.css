@@ -235,6 +235,14 @@ html, body {
 }
 .thread:empty::before { content: "no messages yet"; font: 400 11px/1 var(--mono); color: var(--dimmer); }
 /* A page whose bundles did not load must not look like an empty conversation. */
+.rail-note.override {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid rgba(255, 182, 72, 0.5);
+  background: rgba(255, 182, 72, 0.05);
+  font: 400 10.5px/1.55 var(--mono);
+  color: #e8d5b0;
+}
 .island-missing {
   margin: 0;
   padding: 10px 12px;
