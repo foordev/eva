@@ -32,6 +32,8 @@ const SecretRef = z
 export type SecretSource = {
   get(name: string): string | undefined;
   has(name: string): boolean;
+  /** Which backend answered, so a status line does not claim a keyring that is not there. */
+  kind?: string;
 };
 
 export const ProviderSchema = z.object({
@@ -353,7 +355,10 @@ export function describeProviders(config: EvaConfig, store?: SecretSource): stri
       const secretName = ref.slice(ref.indexOf(":") + 1);
       const inEnv = ref.startsWith("env:") && Boolean(process.env[secretName]);
       const inStore = store?.has(secretName) ?? false;
-      key = inEnv ? "key set (env)" : inStore ? "key set (keyring)" : "key missing";
+      // Say which store actually holds it. Calling an encrypted file a keyring
+      // is the kind of small lie that makes someone trust the wrong thing.
+      const where = store?.kind === "file" ? "file" : "keyring";
+      key = inEnv ? "key set (env)" : inStore ? `key set (${where})` : "key missing";
     }
     const model = entry.modelId ? ` model ${entry.modelId}` : "";
     return `${name.padEnd(12)} ${kind.padEnd(18)} ${where} ${key}${model}`;

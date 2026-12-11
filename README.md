@@ -6,6 +6,8 @@ Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, a
 
 ## Start here
 
+**On a new machine:** [QUICKSTART.md](QUICKSTART.md) is the copy-paste path for CachyOS: packages, clone, the page, a key, and the four failures worth knowing about.
+
 **[PLAN.md](PLAN.md)** - the seven decisions, one page: reach, channel, models, approval, integrations, memory, and what runs on the laptop.
 
 Everything below is the working out behind those seven.
