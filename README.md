@@ -161,6 +161,7 @@ packages/protocol/ zod shapes shared across every boundary
 | [reference/07-integrations.md](reference/07-integrations.md) | MCP as the integration mechanism, what each provider really offers, OAuth and the keyring |
 | [reference/09-voice.md](reference/09-voice.md) | Where voice runs: local recognition, local or chosen voice out, the phone case and its bill |
 | [reference/08-memory-and-self-improvement.md](reference/08-memory-and-self-improvement.md) | Writing as it goes instead of at shutdown, what it learns as a growing file, and the leash on changing its own code |
+| [reference/10-darija-eval.md](reference/10-darija-eval.md) | The twenty-sentence Darija test set, what each sentence tests, and how the error rate is scored |
 | [VERIFICATION.md](VERIFICATION.md) | The verification record: one row per load-bearing claim, its verdict and its primary source, and the log of every doc edit a verdict forced |
 
 ## The stack, in one line

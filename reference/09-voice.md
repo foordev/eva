@@ -25,7 +25,9 @@ server example (`ggml-org/whisper.cpp`, `examples/server`), which means the
 runner can post a WAV and get text back without linking a second runtime, and the
 model file lives in `~/.eva/models`. Checked 10 December 2026.
 
-**Darija is the open risk, not the plumbing.** Whisper's multilingual models
+**Darija is the open risk, not the plumbing.** The measurement is a fixed set of
+twenty sentences, written down in [10-darija-eval](10-darija-eval.md), so it can
+be re-run and compared instead of argued about. Whisper's multilingual models
 cover Arabic, and there are community ggml conversions of a Darija-tuned small
 model (`unbre4kab1e/whisper-small-darija-ggml`, Hugging Face, seen 10 December
 2026), which makes a local Darija path plausible rather than theoretical. Whether
