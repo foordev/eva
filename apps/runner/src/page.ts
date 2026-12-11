@@ -103,6 +103,8 @@ type Snapshot = {
   } | null;
   /** The chat the transcript is showing, so the rail can mark it. */
   openId: string | null;
+  /** The last failure, or null. A reload after a failed run still gets told. */
+  error: string | null;
 };
 
 const json = (body: unknown, status = 200): Response =>
@@ -121,6 +123,8 @@ const STATIC: Record<string, string> = {
   "/preview.css": "preview.css",
   // The React build of the chat column: shadcn's AI Elements message list.
   // Built by `bun run build` in apps/ui, so it is absent from a bare checkout.
+  "/thread.js": "dist/thread.js",
+  "/thread.css": "dist/thread.css",
   "/ui-next": "ui-next.html",
   "/ui-next.js": "dist/ui-next.js",
   "/ui-next.css": "dist/ui-next.css",
@@ -158,6 +162,8 @@ export function startPage(options: PageOptions): PageHandle {
    * means when they click an old chat and carry on typing.
    */
   let openId: string | null = null;
+  /** The last run's failure, so a page opened afterwards can still say what broke. */
+  let lastError: string | null = null;
 
   const send = (event: Record<string, unknown>) => {
     const chunk = `data: ${JSON.stringify(event)}\n\n`;
@@ -194,6 +200,7 @@ export function startPage(options: PageOptions): PageHandle {
         }
       : null,
     openId,
+    error: lastError,
     state,
     runId,
     card,
@@ -271,6 +278,7 @@ export function startPage(options: PageOptions): PageHandle {
   const run = async (text: string) => {
     const controller = new AbortController();
     currentRun = controller;
+    lastError = null;
     transcript.push({ role: "user", content: text, created_at: new Date().toISOString() });
     send({ type: "message", role: "user", text });
     setState("thinking", "a model call is in flight");
@@ -331,6 +339,7 @@ export function startPage(options: PageOptions): PageHandle {
       setState("idle");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      lastError = message;
       send({ type: "message-end", error: message });
       // The state stays error until the next run starts, and the reason is in the
       // thread. A red flash nobody catches is the same as no message at all.
@@ -551,6 +560,7 @@ export function startPage(options: PageOptions): PageHandle {
       }
       openId = id;
       conversationInFlight = null;
+      lastError = null;
       send({ type: "snapshot", snapshot: snapshot() });
       return json({ id, messages: rows.length });
     }

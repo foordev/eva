@@ -20,7 +20,7 @@
   let state = "offline";
   let card = null;
   let lastSeen = 0;
-  let assistantBody = null;
+  let streaming = null;
   let voice = { stt: false, tts: false };
   let recorder = null;
   let chunks = [];
@@ -33,6 +33,7 @@
 
   const el = (id) => document.getElementById(id);
   let openChatId = null;
+  let shownError = null;
   const STATE_NOTE = {
     idle: "runner up, nothing in flight",
     thinking: "a model call is in flight",
@@ -59,20 +60,16 @@
     stopButton.disabled = next === "idle" || next === "offline";
   }
 
+  // The transcript itself is React: apps/ui/src/thread.tsx mounts the shadcn
+  // Message Scroller into #thread and exposes these three calls. The page keeps
+  // the stream and the chrome; the components keep the list and the scrolling.
+  const chat = () => window.evaChat;
+  let turnId = 0;
   function addMessage(role, text) {
-    const wrap = document.createElement("div");
-    wrap.className = `msg ${role === "user" ? "me" : ""} ${role === "error" ? "err" : ""}`;
-    const who = document.createElement("span");
-    who.className = "who";
-    who.textContent = role === "user" ? "you" : role === "error" ? "run failed" : "eva";
-    const body = document.createElement("span");
-    body.className = "body";
-    body.textContent = text;
-    wrap.append(who, body);
-    thread.append(wrap);
+    const id = `turn-${(turnId += 1)}`;
+    chat()?.append({ id, role: role === "user" ? "user" : "assistant", text });
     document.querySelector(".presence").classList.add("compact");
-    thread.scrollTop = thread.scrollHeight;
-    return body;
+    return id;
   }
 
   function renderCard() {
@@ -289,12 +286,24 @@
       el("t-seq").textContent = String(seq);
       el("t-stream").textContent = "live";
       applyState(snap.state);
-      thread.replaceChildren();
-      document.querySelector(".presence").classList.toggle("compact", (snap.transcript || []).length > 0);
-      for (const message of snap.transcript || []) {
-        if (message.role === "user" || message.role === "assistant") addMessage(message.role, message.content);
-      }
+      const turns = (snap.transcript || [])
+        .filter((message) => message.role === "user" || message.role === "assistant")
+        .map((message, index) => ({
+          id: `saved-${index}`,
+          role: message.role === "user" ? "user" : "assistant",
+          text: message.content,
+        }));
+      chat()?.setTurns(turns);
+      document.querySelector(".presence").classList.toggle("compact", turns.length > 0);
       openChatId = snap.openId || null;
+      if (snap.error && snap.error !== shownError) {
+        shownError = snap.error;
+        void showDialog({
+          kind: "run failed",
+          title: "The run stopped before it answered",
+          text: snap.error,
+        });
+      }
       if (snap.waiting) {
         showWaiting({ ...snap.waiting, waitMs: snap.waiting.remainingMs });
       } else {
@@ -346,19 +355,21 @@
 
     if (event.type === "message") {
       addMessage(event.role, event.text);
-      assistantBody = null;
+      // A user turn is complete; the reply is a turn of its own, created by the
+      // first delta, so text is never appended to the question.
+      streaming = null;
       return;
     }
 
     if (event.type === "text") {
-      if (!assistantBody) assistantBody = addMessage("assistant", "");
-      assistantBody.textContent += event.delta;
-      thread.scrollTop = thread.scrollHeight;
+      if (!streaming) streaming = { id: addMessage("assistant", ""), text: "" };
+      streaming.text += event.delta;
+      chat()?.setText(streaming.id, streaming.text);
       return;
     }
 
     if (event.type === "message-end") {
-      assistantBody = null;
+      streaming = null;
       if (event.error) {
         // A failure gets a dialog, not a line in the transcript: it is not part
         // of the conversation, and it must be impossible to scroll past.

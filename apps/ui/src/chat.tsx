@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Message, MessageContent, MessageHeader, MessageGroup } from "./message";
+import { Message, MessageContent, MessageGroup, MessageHeader } from "./message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -8,26 +8,25 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "./message-scroller";
-import { cn } from "./cn";
 
-export type Turn = { id: string; role: "user" | "assistant"; text: string; at: string };
+export type Turn = { id: string; role: "user" | "assistant"; text: string };
 
 /**
- * The chat column. The message list, the spacing and the scroll behaviour come
- * from shadcn's AI Elements Message and Message Scroller; only the type, colour
- * and the label above each turn are ours.
+ * The chat column. The list, the spacing, the stick-to-bottom behaviour and the
+ * scrollbar all come from shadcn's AI Elements Message and Message Scroller.
+ * What is ours is the type, the colour and the label above each turn.
  */
 export function ChatThread({ turns }: { turns: Turn[] }) {
   return (
-    <MessageScrollerProvider>
+    <MessageScrollerProvider defaultScrollPosition="end" autoScroll>
       <MessageScroller className="min-h-0 flex-1">
-        <MessageScrollerViewport>
-          <MessageScrollerContent className="gap-6 px-1 pb-10 pt-6">
+        <MessageScrollerViewport className="px-1">
+          <MessageScrollerContent className="gap-6 pb-6 pt-2">
             {turns.map((turn) => (
               <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
                 <Message align={turn.role === "user" ? "end" : "start"}>
                   <MessageContent>
-                    <MessageHeader className="font-mono text-[10px] uppercase tracking-[0.24em]">
+                    <MessageHeader className="m-0 px-0 font-mono text-[9px] uppercase tracking-[0.26em] text-[#6e7390]">
                       {turn.role === "user" ? "you" : "eva"}
                     </MessageHeader>
                     <Body text={turn.text} end={turn.role === "user"} />
@@ -43,19 +42,33 @@ export function ChatThread({ turns }: { turns: Turn[] }) {
   );
 }
 
-/** Plain text with the one shape the transcript needs: a list of lines. */
+/**
+ * Plain text, with the one shape the transcript needs: blank-line paragraphs and
+ * dash lists. Resets are written out because this page does not load Tailwind's
+ * preflight: the page's own chrome is hand-set and a global reset would move it.
+ */
 function Body({ text, end }: { text: string; end: boolean }) {
   const blocks = text.split("\n\n");
   return (
-    <MessageGroup className={cn("text-[15px] leading-[1.7]", end && "items-end text-right")}>
-      {blocks.map((block, i) => {
+    <MessageGroup
+      className={`m-0 min-w-0 gap-2 text-[13.5px] leading-[1.65] ${end ? "items-end text-right" : ""}`}
+    >
+      {blocks.map((block, index) => {
         const lines = block.split("\n");
-        const isList = lines.every((l) => l.startsWith("- "));
-        if (!isList) return <p key={i} className="text-foreground/90">{block}</p>;
+        const isList = lines.length > 1 && lines.every((line) => line.startsWith("- "));
+        if (!isList) {
+          return (
+            <p key={index} className="m-0 whitespace-pre-wrap break-words text-[#dfe3f4]">
+              {block}
+            </p>
+          );
+        }
         return (
-          <ul key={i} className="flex flex-col gap-1">
-            {lines.map((l, j) => (
-              <li key={j} className="text-foreground/90">{l.slice(2)}</li>
+          <ul key={index} className="m-0 flex list-none flex-col gap-1 p-0">
+            {lines.map((line, i) => (
+              <li key={i} className="m-0 p-0 text-[#dfe3f4]">
+                {line.slice(2)}
+              </li>
             ))}
           </ul>
         );
