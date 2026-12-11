@@ -27,8 +27,9 @@ import {
 import { SECRET_NAME, SecretError, type SecretStore } from "@eva/secrets";
 import { ensureBundle } from "./page-bundle";
 import { PROVIDER_CATALOG, keyNameFor } from "./catalog";
+import { readModelCache } from "./discovery";
 import { mergeProviders, priceOf, readProviderFile, writeProviderFile } from "./providers";
-import { poolFor, poolReport } from "@eva/core";
+import { capabilitiesOfStored, poolFor, poolReport } from "@eva/core";
 import { withDiscoveredModels } from "./discovery";
 
 export type UiOptions = {
@@ -189,6 +190,7 @@ const PAGE = `<!doctype html>
     <p class="problem" id="problem-chat" hidden></p>
     <p class="problem" id="problem-worker" hidden></p>
     <div id="role-status" class="status"></div>
+    <div id="role-caps" class="status"></div>
   </section>
 </div>
 <script src="/app.js"></script>
@@ -353,7 +355,14 @@ async function loadRoles() {
       for (const model of provider.models) {
         const option = document.createElement('option');
         option.value = provider.name + '|' + model;
-        option.textContent = provider.name + '/' + model;
+        // A limitation is worth seeing before the message is sent, not after it
+        // fails. Only what is known is shown; an unknown model gets no suffix.
+        const caps = provider.capabilities?.[model];
+        const marks = [];
+        if (caps?.images === "no") marks.push("text only");
+        else if (caps?.images === "yes") marks.push("images");
+        if (caps?.tools === "no") marks.push("no tools");
+        option.textContent = provider.name + '/' + model + (marks.length ? ' · ' + marks.join(', ') : '');
         if (data.active[role] === provider.name + '/' + model) option.selected = true;
         select.append(option);
       }
@@ -365,6 +374,26 @@ async function loadRoles() {
     }
     problem(role, data.problem ? data.problem[role] : null);
   }
+  // What each model can do, said in words before a message is sent rather than
+  // after it fails. Only what is known is listed; an unknown model says so.
+  const capsLine = document.getElementById('role-caps');
+  const described = [];
+  for (const provider of usable) {
+    for (const model of provider.models) {
+      const caps = provider.capabilities ? provider.capabilities[model] : null;
+      if (!caps) continue;
+      const marks = [];
+      if (caps.images === 'yes') marks.push('images');
+      else if (caps.images === 'no') marks.push('text only');
+      if (caps.tools === 'yes') marks.push('tools');
+      else if (caps.tools === 'no') marks.push('no tools');
+      if (caps.streaming === 'yes') marks.push('streams');
+      if (!marks.length) continue;
+      described.push(provider.name + '/' + model + ' · ' + marks.join(', '));
+    }
+  }
+  capsLine.textContent = described.join('   ·   ');
+  capsLine.title = "from each provider's own model list where it publishes one, from a family map otherwise";
   const line = document.getElementById('role-status');
   line.className = data.error ? 'status bad' : 'status';
   line.textContent = data.error
@@ -592,14 +621,23 @@ export function startUi(options: UiOptions): UiHandle {
           ROLE_NAMES.map((role) => [role, modelProblem(config, role, options.store)]),
         ),
         providers: Object.entries(config.providers).map(([name, entry]) => {
+          const stored = readModelCache(modelPath)[name]?.caps ?? {};
           const kind = entry.kind ?? name;
-          const secretName = entry.apiKey ? entry.apiKey.slice(entry.apiKey.indexOf(":") + 1) : null;
-          const keySet =
-            kind === "stub" ||
-            !secretName ||
-            Boolean(process.env[secretName]) ||
-            options.store.has(secretName);
-          return { name, kind, models: declaredModels(config, name), keySet, priceKnown: priceKnownFor(config, name, declaredModels(config, name)) };
+          // The same answer the providers table gives: a pool is set when any of
+          // its keys is, not when the single legacy name happens to exist.
+          const hasKey = kind === "stub" || keySet(name, entry);
+          const models = declaredModels(config, name);
+          return {
+            name,
+            kind,
+            models,
+            keySet: hasKey,
+            priceKnown: priceKnownFor(config, name, models),
+            // What each model can do, from the provider's own metadata where it
+            // published any and from the family map otherwise. Never a guess
+            // dressed up as a fact: "unknown" is passed through as it is.
+            capabilities: Object.fromEntries(models.map((model) => [model, capabilitiesOfStored(model, stored[model])])),
+          };
         }),
       });
     }

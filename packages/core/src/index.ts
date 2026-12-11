@@ -47,3 +47,4 @@ export {
   type ToolHandler,
 } from "./tools-bridge";
 export * from "./pool";
+export * from "./capabilities";

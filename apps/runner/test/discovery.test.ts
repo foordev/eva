@@ -3,7 +3,7 @@
  * rather than a live call to somebody's API.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema } from "@eva/config";
@@ -111,5 +111,39 @@ describe("model discovery", () => {
     expect(found.config.providers["my-host"]?.models).toEqual(["declared-1"]);
     expect(found.notes["my-host"]).toContain("401");
     expect(found.notes["my-host"]).toContain("declares in eva.config.ts");
+  });
+});
+
+describe("what a provider says each model can do", () => {
+  test("is kept with the model list, so an image check needs no network", async () => {
+    const body = {
+      data: [
+        { id: "text-only", architecture: { input_modalities: ["text"] }, supported_parameters: ["stream"] },
+        { id: "vision", architecture: { input_modalities: ["text", "image"] }, supported_parameters: ["tools", "stream"] },
+      ],
+    };
+    const dir = mkdtempSync(join(tmpdir(), "eva-caps-"));
+    const config = mergeProviders(
+      ConfigSchema.parse({
+        roles: { chat: { model: "stub/echo" } },
+        providers: { probe: { kind: "openai-compatible", baseURL: "https://api.test/v1", apiKey: "env:PROBE_KEY" } },
+      }),
+      { providers: {} },
+    ).config;
+    process.env.PROBE_KEY = "sk-test";
+    const found = await withDiscoveredModels(config, {
+      path: join(dir, "models.json"),
+      store: new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-caps-store-"))),
+      fetch: (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch,
+    });
+    const cache = JSON.parse(readFileSync(join(dir, "models.json"), "utf8")) as Record<
+      string,
+      { models: string[]; caps?: Record<string, Record<string, string>> }
+    >;
+    expect(cache.probe?.models).toEqual(["text-only", "vision"]);
+    expect(cache.probe?.caps?.["text-only"]).toEqual({ images: "no", tools: "no", streaming: "yes" });
+    expect(cache.probe?.caps?.vision).toEqual({ images: "yes", tools: "yes", streaming: "yes" });
+    expect(found.asked).toContain("probe");
+    delete process.env.PROBE_KEY;
   });
 });

@@ -139,6 +139,14 @@ the error says so and names each key with its reason and when it comes back,
 rather than passing a provider error through. The dashboard shows each key as a
 slot with its state and never its value.
 
+**What a model can do is asked, not guessed.** The dashboard shows, for each
+model a provider serves, whether it takes images, uses tools and streams. That
+comes from the provider's own `/models` metadata where it publishes any (kept in
+the same cache as the model list, so it works with no network), from a short map
+of well-known families where it publishes nothing, and otherwise from nothing at
+all: an unknown model is shown without a claim and the call is allowed, because a
+refusal eva cannot explain is worse than the provider's own error.
+
 `eva status` shows every provider, whether its key is set, and the host list the
 egress wrapper allows. It never prints a key.
 

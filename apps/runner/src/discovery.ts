@@ -15,9 +15,14 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { EvaConfig, ProviderConfig } from "@eva/config";
 import { resolveKeyRef, type SecretStore } from "@eva/secrets";
-import { transportFor } from "@eva/core";
+import { fromMetadata, transportFor } from "@eva/core";
 
-export type Discovered = { at: string; models: string[] };
+export type Discovered = {
+  at: string;
+  models: string[];
+  /** What the provider said each model can do, parsed. Absent when it said nothing. */
+  caps?: Record<string, Record<string, string>>;
+};
 export type ModelCache = Record<string, Discovered>;
 
 export type DiscoveryOptions = {
@@ -47,7 +52,11 @@ export function readModelCache(path: string): ModelCache {
     const cache: ModelCache = {};
     for (const [name, entry] of Object.entries(parsed)) {
       if (typeof entry?.at === "string" && Array.isArray(entry.models)) {
-        cache[name] = { at: entry.at, models: entry.models.filter((id) => typeof id === "string") };
+        cache[name] = {
+          at: entry.at,
+          models: entry.models.filter((id) => typeof id === "string"),
+          ...(entry.caps && typeof entry.caps === "object" ? { caps: entry.caps as Record<string, Record<string, string>> } : {}),
+        };
       }
     }
     return cache;
@@ -63,26 +72,47 @@ export function writeModelCache(path: string, cache: ModelCache): void {
   renameSync(temporary, path);
 }
 
-const idsFrom = (body: unknown): string[] => {
+/** Every model the provider listed, with whatever it said about each one. */
+export function entriesFrom(body: unknown): Array<{ id: string; metadata?: unknown }> {
   const list = (body as { data?: unknown; models?: unknown })?.data ?? (body as { models?: unknown })?.models;
   if (!Array.isArray(list)) return [];
-  const ids: string[] = [];
+  const out: Array<{ id: string; metadata?: unknown }> = [];
+  const seen = new Set<string>();
   for (const item of list) {
-    if (typeof item === "string") ids.push(item);
-    else if (item && typeof item === "object") {
+    if (typeof item === "string") {
+      if (!seen.has(item)) out.push({ id: item });
+      seen.add(item);
+      continue;
+    }
+    if (item && typeof item === "object") {
       const id = (item as { id?: unknown; name?: unknown }).id ?? (item as { name?: unknown }).name;
-      if (typeof id === "string") ids.push(id);
+      if (typeof id === "string" && !seen.has(id)) {
+        seen.add(id);
+        out.push({ id, metadata: item });
+      }
     }
   }
-  return [...new Set(ids)].sort();
-};
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+const idsFrom = (body: unknown): string[] => entriesFrom(body).map((entry) => entry.id);
 
 /** Ask one provider what it serves. Throws with the reason it could not. */
+export type DiscoveryDetail = { models: string[]; caps: Record<string, Record<string, string>> };
+
 export async function discoverModels(
   name: string,
   entry: ProviderConfig,
   options: Pick<DiscoveryOptions, "store" | "fetch" | "timeoutMs"> = {},
 ): Promise<string[]> {
+  return (await discoverModelsDetailed(name, entry, options)).models;
+}
+
+export async function discoverModelsDetailed(
+  name: string,
+  entry: ProviderConfig,
+  options: Pick<DiscoveryOptions, "store" | "fetch" | "timeoutMs"> = {},
+): Promise<DiscoveryDetail> {
   const base = (entry.baseURL ?? "").replace(/\/$/, "");
   if (!base) throw new Error(`${name} has no baseURL`);
   const headers: Record<string, string> = { accept: "application/json" };
@@ -106,9 +136,20 @@ export async function discoverModels(
   if (!response.ok) {
     throw new Error(`${name} answered ${response.status} on /models`);
   }
-  const ids = idsFrom(await response.json().catch(() => null));
-  if (ids.length === 0) throw new Error(`${name} returned no models`);
-  return ids;
+  const entries = entriesFrom(await response.json().catch(() => null));
+  if (entries.length === 0) throw new Error(`${name} returned no models`);
+  // The capabilities a provider publishes are kept with its model list, so an
+  // image check works offline and costs no extra call.
+  const caps: Record<string, Record<string, string>> = {};
+  for (const entry of entries) {
+    const known = fromMetadata(entry.metadata);
+    if (Object.keys(known).length > 0) {
+      caps[entry.id] = Object.fromEntries(
+        Object.entries(known).filter(([, value]) => typeof value === "string"),
+      ) as Record<string, string>;
+    }
+  }
+  return { models: entries.map((entry) => entry.id), caps };
 };
 
 const hasKey = (entry: ProviderConfig, store?: SecretStore): boolean => {
@@ -149,8 +190,9 @@ export async function withDiscoveredModels(config: EvaConfig, options: Discovery
     }
     asked.push(name);
     try {
-      const models = await discoverModels(name, entry, options);
-      cache[name] = { at: new Date(now()).toISOString(), models };
+      const found = await discoverModelsDetailed(name, entry, options);
+      const models = found.models;
+      cache[name] = { at: new Date(now()).toISOString(), models, ...(Object.keys(found.caps).length ? { caps: found.caps } : {}) };
       cacheChanged = true;
       providers[name] = { ...entry, models };
     } catch (error) {
