@@ -84,7 +84,7 @@ describe("the audit trail names the role and the chain", () => {
     const child = startRun(db, conversationId, { role: "worker", parentRunId: parent });
     finishRun(db, child, {
       status: "error",
-      model: "deepseek/deepseek-chat",
+      model: "deepseek/deepseek-flash",
       role: "worker",
       tokensIn: 120,
       tokensOut: 40,
@@ -96,7 +96,7 @@ describe("the audit trail names the role and the chain", () => {
     expect(row?.role).toBe("worker");
     expect(row?.parent_run_id).toBe(parent);
     expect(row?.stopped_by).toBe("budget");
-    expect(row?.model).toBe("deepseek/deepseek-chat");
+    expect(row?.model).toBe("deepseek/deepseek-flash");
   });
 
   test("the added columns land on a database that already existed", () => {

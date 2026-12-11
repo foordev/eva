@@ -27,6 +27,8 @@ cd eva
 bun install
 ```
 
+If you cloned before 11 December 2026, run `git pull` first: the shipped config named model ids that no longer exist (DeepSeek's old chat name, Anthropic 4.x, OpenAI 5.x), and following it is a dead end.
+
 The repo is private. If git asks for a username and password, either log in once with `gh auth login`, or paste a personal access token as the password. Cloning needs nothing else: there is no `.env` to write, no database to create and no migration to run. The first command creates `~/eva-workspace`, `~/.eva/eva.db` and `~/.eva/knowledge`.
 
 ## 3. Check it found what it should
@@ -87,12 +89,16 @@ Then point the chat role at a real model. One edit in `eva.config.ts`:
 
 ```ts
 roles: {
-  chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] },
+  chat: { model: "anthropic/claude-sonnet-5-5", fallback: ["openai/gpt-6.2-sol"] },
   worker: { model: "deepseek/deepseek-flash" },
 },
 ```
 
-and `bun run apps/runner/src/index.ts status` should now say `key set (keyring)` or `key set (file)` for that provider, and `egress` should list the host it may reach.
+The model ids that exist today, checked on the providers' own pages on 11 December 2026: Anthropic `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`; OpenAI `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6-luna`; DeepSeek `deepseek-flash`, `deepseek-v4-pro`. A role is written `provider/model-id`, and the provider entry needs `kind: "openai-compatible"`, a `baseURL` and an `apiKey` reference.
+
+**Restart after editing.** The config is read once, when the process starts, so an edit changes nothing until you stop the page (or the chat) and start it again. That is the single most common "I changed it and nothing happened": the terminal shows the new model and the page in the browser still answers with the stub.
+
+`bun run apps/runner/src/index.ts status` should now say `key set (keyring)` or `key set (file)` for that provider, and `egress` should list the host it may reach.
 
 ## 6. What does not work without a key
 
@@ -108,5 +114,7 @@ and `bun run apps/runner/src/index.ts status` should now say `key set (keyring)`
 **`eva failed: Failed to start server. Is port 7789 in use?`** Something else has the port. `bun run apps/runner/src/index.ts page 7791` for the page, `bun run apps/runner/src/index.ts ui --port=7790` for the dashboard.
 
 **`git clone` asks for a password and rejects it.** GitHub no longer accepts an account password over HTTPS. Use `gh auth login`, or a personal access token as the password.
+
+**The page answers with "stub model (echo) heard: ..." after you set a real model.** The page is still running the config it loaded at startup. Stop it and start it again, then use the new link it prints.
 
 **`secrets  /home/you/.eva/secrets.enc`** instead of a keyring path: there is no Secret Service running (common on a plain Hyprland session). Keys are encrypted in that file, which is the documented fallback rather than a failure. Install `gnome-keyring` and start it if you want them in the session keyring instead.

@@ -16,9 +16,9 @@ const config: EvaConfigInput = {
     chat: { model: "stub/echo", fallback: [] },
     // What a sub-agent runs on: cheap on purpose, and never chosen by a model.
     worker: { model: "stub/echo", fallback: [] },
-    // chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] },
+    // chat: { model: "anthropic/claude-sonnet-5-5", fallback: ["openai/gpt-6.2-sol"] },
     // worker: { model: "deepseek/deepseek-flash" },
-    // summary: { model: "openai/gpt-5-mini" },
+    // summary: { model: "anthropic/claude-haiku-5-5" },
   },
   providers: {
     anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },
@@ -33,7 +33,8 @@ const config: EvaConfigInput = {
     ollama: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
     // lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1" },
     // DeepSeek: the documented base URL is the bare host, and the model names
-    // are deepseek-flash and deepseek-v4-pro. deepseek-chat is not one of them.
+    // are deepseek-flash and deepseek-v4-pro; the old chat and reasoner names
+    // are not model names any more.
     deepseek: {
       kind: "openai-compatible",
       apiKey: "env:DEEPSEEK_API_KEY",
@@ -65,8 +66,14 @@ const config: EvaConfigInput = {
       // Peak prices, per million tokens, so a budget ceiling errs high.
       "deepseek/deepseek-flash": { in: 0.3, out: 1.2 },
       "deepseek/deepseek-v4-pro": { in: 1.32, out: 3.96 },
-      "anthropic/claude-sonnet-4-5": { in: 3, out: 15 },
-      "openai/gpt-5": { in: 1.25, out: 10 },
+      // Anthropic and OpenAI list these per million tokens today. Chat and its
+      // fallback cost the same, so a fallback is not a surprise on the bill.
+      "anthropic/claude-sonnet-5-5": { in: 2, out: 10 },
+      "anthropic/claude-opus-5-5": { in: 4, out: 20 },
+      "anthropic/claude-haiku-5-5": { in: 0.5, out: 2.5 },
+      "openai/gpt-6.2-sol": { in: 2, out: 10 },
+      "openai/gpt-6.2-astra": { in: 8, out: 40 },
+      "openai/gpt-6-luna": { in: 0.05, out: 0.25 },
     },
   },
 };

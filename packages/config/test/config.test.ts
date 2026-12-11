@@ -35,9 +35,9 @@ describe("config", () => {
   });
 
   test("provider/model strings are split, not guessed", () => {
-    expect(parseModelRef("anthropic/claude-sonnet-4-5")).toEqual({
+    expect(parseModelRef("anthropic/claude-sonnet-5-5")).toEqual({
       provider: "anthropic",
-      modelId: "claude-sonnet-4-5",
+      modelId: "claude-sonnet-5-5",
     });
     expect(parseModelRef("openrouter/meta/llama-3")).toEqual({
       provider: "openrouter",
@@ -80,7 +80,7 @@ describe("the provider registry", () => {
 
   test("a built-in name needs no kind, and its kind is its name", () => {
     const parsed = ConfigSchema.parse({
-      roles: { chat: { model: "openai/gpt-5" } },
+      roles: { chat: { model: "openai/gpt-6.2-sol" } },
       providers: { openai: { apiKey: "env:OPENAI_API_KEY" } },
     });
     expect(providerKind("openai", parsed.providers.openai)).toBe("openai");
@@ -124,16 +124,18 @@ describe("the provider registry", () => {
       },
     });
     expect(resolveModelRef(config, "ollama")).toEqual({ provider: "ollama", modelId: "llama3.1" });
-    expect(resolveModelRef(config, "ollama/qwen2.5")).toEqual({
+    // A model id nobody has to keep current: this test is about the shape of
+    // `provider/model`, not about which models exist today.
+    expect(resolveModelRef(config, "ollama/some-local-model")).toEqual({
       provider: "ollama",
-      modelId: "qwen2.5",
+      modelId: "some-local-model",
     });
     expect(() => resolveModelRef(config, "openai")).toThrow(/modelId/);
   });
 
   test("the egress allowlist is the model chain's hosts, and nothing else", () => {
     const config = ConfigSchema.parse({
-      roles: { chat: { model: "local", fallback: ["anthropic/claude-sonnet-4-5"] } },
+      roles: { chat: { model: "local", fallback: ["anthropic/claude-sonnet-5-5"] } },
       providers: {
         local: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
         unused: { kind: "openai-compatible", baseURL: "https://api.example.com/v1" },

@@ -88,7 +88,7 @@ all exercised without a network call. To use a real model, put a key in `.env`
 and change one line:
 
 ```ts
-roles: { chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] } }
+roles: { chat: { model: "anthropic/claude-sonnet-5-5", fallback: ["openai/gpt-6.2-sol"] } }
 ```
 
 **Keys go in the keyring, not in a file.** Paste them into the dashboard (`eva ui` prints a
@@ -109,7 +109,8 @@ like this, and the model layer treats them exactly like a built-in provider:
 
 ```ts
 providers: {
-  lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1", modelId: "qwen2.5-coder" },
+  // the model id is whatever that server lists, so it is the one thing here that is not a version
+  lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1", modelId: "<the id LM Studio shows>" },
 },
 roles: { chat: { model: "lmstudio" } }
 ```
