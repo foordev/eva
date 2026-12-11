@@ -123,13 +123,8 @@ const STATIC: Record<string, string> = {
   "/preview.css": "preview.css",
   // The React build of the chat column: shadcn's AI Elements message list.
   // Built by `bun run build` in apps/ui, so it is absent from a bare checkout.
-  "/thread.js": "dist/thread.js",
-  "/dialog.js": "dist/dialog.js",
-  "/controls.js": "dist/controls.js",
+  "/page.js": "dist/page.js",
   "/thread.css": "dist/thread.css",
-  "/ui-next": "ui-next.html",
-  "/ui-next.js": "dist/ui-next.js",
-  "/ui-next.css": "dist/ui-next.css",
 };
 
 export function startPage(options: PageOptions): PageHandle {

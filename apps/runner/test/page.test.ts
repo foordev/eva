@@ -227,6 +227,24 @@ describe("the page's telemetry", () => {
   });
 });
 
+describe("the page a fresh clone serves", () => {
+  test("every script and stylesheet the page names is served, not a 500", async () => {
+    const handle = open();
+    const html = await (await get(handle, "/")).text();
+    const assets = [...html.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((match) => match[1] as string);
+    // The page loads its transcript, dialog and controls as separate bundles. A
+    // missing one used to take the whole page down silently, and the page still
+    // said "no messages yet" over it, which reads as an empty chat.
+    expect(assets.length).toBeGreaterThan(3);
+    const failures: string[] = [];
+    for (const asset of assets) {
+      const response = await get(handle, asset);
+      if (response.status !== 200) failures.push(`${asset} -> ${response.status}`);
+    }
+    expect(failures).toEqual([]);
+  });
+});
+
 describe("deleting a chat", () => {
   test("removes the conversation and its messages, and leaves the facts it taught", async () => {
     const db = openDatabase(":memory:");

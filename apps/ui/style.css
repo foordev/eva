@@ -234,6 +234,15 @@ html, body {
   padding: 0 8px;
 }
 .thread:empty::before { content: "no messages yet"; font: 400 11px/1 var(--mono); color: var(--dimmer); }
+/* A page whose bundles did not load must not look like an empty conversation. */
+.island-missing {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 2px solid rgba(255, 93, 93, 0.55);
+  background: rgba(255, 93, 93, 0.06);
+  font: 400 12px/1.6 var(--mono);
+  color: #ffc9c9;
+}
 
 .composer { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 16px; width: 100%; max-width: 760px; margin: 0 auto; }
 .tick { width: 7px; height: 7px; background: var(--violet); transform: rotate(45deg); opacity: 0.75; }

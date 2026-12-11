@@ -7,6 +7,26 @@
  */
 (function () {
   const token = decodeURIComponent(location.hash.slice(1));
+
+  // The transcript, the dialog and the controls are React islands served as
+  // separate bundles (apps/ui/dist, built by `bun run build:ui`). If one is
+  // missing the page cannot show a conversation, and the worst possible outcome
+  // is a calm "no messages yet" over a broken bundle: that reads as an empty
+  // chat rather than as a page that failed to load. So say it, in the thread,
+  // and keep the rest of the page alive.
+  const missing = ["evaChat", "evaControls", "evaDialog"].filter((name) => !window[name]);
+  if (missing.length > 0) {
+    const box = document.getElementById("thread");
+    if (box) {
+      const note = document.createElement("p");
+      note.className = "island-missing";
+      note.textContent =
+        `this page's scripts did not load (${missing.join(", ")}), so the conversation cannot render. ` +
+        "build them with `bun run build:ui`, then reload.";
+      box.append(note);
+    }
+    document.body.dataset.islands = "missing";
+  }
   const orb = new Orb(document.getElementById("orb"));
   const thread = document.getElementById("thread");
   const stopButton = document.getElementById("stop");
@@ -75,7 +95,7 @@
     // The section only exists when there is something to decide: an empty
     // "needs you" is the same lie as a calm orb over a blocked run.
     document.getElementById("needs").hidden = !card;
-    window.evaControls.setCard(
+    window.evaControls?.setCard(
       card
         ? {
             id: card.id,
@@ -90,7 +110,7 @@
     );
   }
 
-  window.evaControls.onDecide(async (decision) => {
+  window.evaControls?.onDecide(async (decision) => {
     if (!card) return;
     await fetch("/api/decision", {
       method: "POST",
@@ -104,7 +124,7 @@
   // question the runner raised. The panel itself is shadcn's Dialog, mounted by
   // apps/ui/src/dialog-island.tsx; the page only says what to ask.
   function showDialog(options) {
-    return window.evaDialog.show(options);
+    return window.evaDialog?.show(options) ?? Promise.resolve(undefined);
   }
 
   // A rate limit is a wait, not a failure, so it gets the same dialog with a live
@@ -115,7 +135,7 @@
     if (waitingTimer === null) return;
     clearInterval(waitingTimer);
     waitingTimer = null;
-    window.evaDialog.close();
+    window.evaDialog?.close();
   }
 
   function showWaiting(event) {
@@ -127,7 +147,7 @@
       const capped = event.capped ? ` (capped from ${asked}s)` : "";
       return `${event.provider} is rate limiting. eva waits ${wait}s${capped}, then tries again: attempt ${event.attempt + 1} of ${event.attempts}. ${left}s left.`;
     };
-    void window.evaDialog.show({
+    void window.evaDialog?.show({
       kind: "waiting on the provider",
       title: "Not stuck, waiting",
       text: line(),
@@ -145,10 +165,10 @@
     clearInterval(waitingTimer);
     waitingTimer = setInterval(() => {
       if (Date.now() >= until) {
-        window.evaDialog.setText(`${event.provider} is still limiting. Sending the retry now.`);
+        window.evaDialog?.setText(`${event.provider} is still limiting. Sending the retry now.`);
         return;
       }
-      window.evaDialog.setText(line());
+      window.evaDialog?.setText(line());
     }, 500);
   }
 
@@ -462,7 +482,7 @@
 
   // The composer and the approval card are React (src/controls.tsx); the page
   // keeps the transport and the decision route, and hands them over here.
-  window.evaControls.onSend((text) => void sendText(text));
+  window.evaControls?.onSend((text) => void sendText(text));
 
   async function sendText(text) {
     lastAnswer = "";
