@@ -1,8 +1,10 @@
 export { ask, type AgentEvent, type AskOptions, type AskResult } from "./agent";
 export { resolveModel, type ModelOptions, type ResolvedModel } from "./models";
 export {
+  PROVIDER_MAX_NAME_LENGTH,
   PROVIDER_SAFE_NAME,
   ToolNameError,
+  internalToolName,
   providerSafeName,
   withProviderSafeToolNames,
 } from "./tool-names";

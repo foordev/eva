@@ -57,12 +57,13 @@ const config: EvaConfigInput = {
     // names the provider alone. `model: "empero"` then means `empero/otter-alpha`.
     // Writing it out, `empero/empero/otter-alpha`, also resolves: only the first
     // slash separates the provider from the model.
-    // empero: {
-    //   kind: "openai-compatible",
-    //   apiKey: "env:EMPERO_API_KEY",
-    //   baseURL: "https://api.empero.org/v1",
-    //   modelId: "empero/otter-alpha",
-    // },
+    empero: {
+      kind: "openai-compatible",
+      apiKey: "env:EMPERO_API_KEY",
+      baseURL: "https://api.empero.org/v1",
+      modelId: "empero/otter-alpha",
+      models: ["empero/otter-alpha"],
+    },
   },
 
   // Voice. Both directions are local, and `none` means the page has no

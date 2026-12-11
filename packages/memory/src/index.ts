@@ -523,6 +523,51 @@ export function messageRowsAfter(
   }>;
 }
 
+/**
+ * Chats, newest first, with enough on each to recognise it.
+ */
+export function recentConversations(
+  db: EvaDatabase,
+  limit = 8,
+): Array<{ id: string; title: string | null; channel: string; created_at: string; last_message_at: string | null; messages: number }> {
+  return db
+    .query(
+      `SELECT c.id, c.title, c.channel, c.created_at, c.last_message_at,
+              (SELECT count(*) FROM messages m WHERE m.conversation_id = c.id) AS messages
+         FROM conversations c
+        ORDER BY coalesce(c.last_message_at, c.created_at) DESC
+        LIMIT ?`,
+    )
+    .all(limit) as Array<{
+    id: string;
+    title: string | null;
+    channel: string;
+    created_at: string;
+    last_message_at: string | null;
+    messages: number;
+  }>;
+}
+
+/**
+ * Delete a chat and everything that hung off it. Facts stay: what eva learned in
+ * a conversation is not the conversation, and losing a preference because a chat
+ * was tidied away would be its own kind of wrong.
+ */
+export function deleteConversation(db: EvaDatabase, conversationId: string): { messages: number; runs: number } {
+  const runIds = db
+    .query("SELECT id FROM runs WHERE conversation_id = ?")
+    .all(conversationId) as Array<{ id: string }>;
+  let toolCalls = 0;
+  for (const run of runIds) {
+    toolCalls += db.query("DELETE FROM tool_calls WHERE run_id = ?").run(run.id).changes;
+  }
+  const messages = db.query("DELETE FROM messages WHERE conversation_id = ?").run(conversationId).changes;
+  const runs = db.query("DELETE FROM runs WHERE conversation_id = ?").run(conversationId).changes;
+  db.query("DELETE FROM conversations WHERE id = ?").run(conversationId);
+  void toolCalls;
+  return { messages, runs };
+}
+
 export function countMessages(db: EvaDatabase, conversationId: string): number {
   return (
     db.query("SELECT count(*) AS n FROM messages WHERE conversation_id = ?").get(conversationId) as {

@@ -18,7 +18,9 @@ import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } f
 import { activeModel, expandHome, type EvaConfig } from "@eva/config";
 import {
   countFacts,
+  deleteConversation,
   pendingWakes,
+  recentConversations,
   recentMessageRows,
   runsSummary,
   type EvaDatabase,
@@ -79,6 +81,14 @@ type Snapshot = {
   runId: string | null;
   card: Card | null;
   runs: Array<Record<string, unknown>>;
+  conversations: Array<{
+    id: string;
+    title: string | null;
+    channel: string;
+    created_at: string;
+    last_message_at: string | null;
+    messages: number;
+  }>;
   transcript: Array<{ role: string; content: string; created_at: string }>;
 };
 
@@ -121,6 +131,7 @@ export function startPage(options: PageOptions): PageHandle {
   let pending: { id: string; resolve: (approved: boolean) => void; timer: ReturnType<typeof setTimeout> } | null =
     null;
   let currentRun: AbortController | null = null;
+  let conversationInFlight: string | null = null;
 
   const send = (event: Record<string, unknown>) => {
     const chunk = `data: ${JSON.stringify(event)}\n\n`;
@@ -146,6 +157,7 @@ export function startPage(options: PageOptions): PageHandle {
     runId,
     card,
     runs: runsSummary(options.db, 6) as Array<Record<string, unknown>>,
+    conversations: recentConversations(options.db, 8),
     transcript: transcript.slice(-40),
   });
 
@@ -244,6 +256,7 @@ export function startPage(options: PageOptions): PageHandle {
         },
         text,
       );
+      conversationInFlight = result.conversationId;
       transcript.push({
         role: "assistant",
         content: result.text,
@@ -259,7 +272,7 @@ export function startPage(options: PageOptions): PageHandle {
       setState("error", message);
     } finally {
       currentRun = null;
-      send({ type: "runs", runs: runsSummary(options.db, 6) });
+      send({ type: "chats", chats: recentConversations(options.db, 8) });
     }
   };
 
@@ -456,6 +469,20 @@ export function startPage(options: PageOptions): PageHandle {
       const body = (await request.json().catch(() => null)) as { playing?: unknown } | null;
       setState(body?.playing === true ? "speaking" : "idle");
       return json({ state });
+    }
+
+    if (url.pathname === "/api/conversations/delete" && request.method === "POST") {
+      const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
+      const id = typeof body?.id === "string" ? body.id : "";
+      if (!id) return json({ error: "no conversation given" }, 400);
+      // Deleting the chat a run is writing into would leave that run recording
+      // into a conversation that no longer exists, so it waits until the run ends.
+      if (currentRun && conversationInFlight === id) {
+        return json({ error: "that chat has a run in flight" }, 409);
+      }
+      const removed = deleteConversation(options.db, id);
+      send({ type: "chats", chats: recentConversations(options.db, 8) });
+      return json({ id, ...removed });
     }
 
     if (url.pathname === "/api/stop" && request.method === "POST") {

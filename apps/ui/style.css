@@ -169,14 +169,24 @@ html, body {
 .card-actions button:hover { background: rgba(255,255,255,0.05); }
 .card-actions button:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
 
-.centre { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 30%) auto; align-items: center; }
-.presence { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-#orb { width: min(46vh, 460px); height: min(46vh, 460px); display: block; }
+/* The transcript owns the space that is left, scrolls inside it, and never
+   reaches under the composer. Flex with min-height: 0 is what makes that true;
+   a grid row with a percentage height let the content paint over its neighbours. */
+.centre { min-height: 0; display: flex; flex-direction: column; }
+.presence { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 8px; }
+#orb { width: min(34vh, 360px); height: min(34vh, 360px); display: block; }
 .presence-label { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: -6px; }
 .state-name { color: #c9cde6; letter-spacing: 0.34em; }
 .state-note { font: 400 11px/1.3 var(--mono); color: var(--dimmer); letter-spacing: 0.02em; }
+/* Once a conversation is on screen the orb recedes: the transcript is the thing
+   being read, and the presence label stops crowding its first line. */
+.presence.compact { padding-top: 2px; }
+.presence.compact #orb { width: min(17vh, 168px); height: min(17vh, 168px); opacity: 0.8; transition: width 240ms ease, height 240ms ease, opacity 240ms ease; }
+.presence.compact .state-note { display: none; }
 
 .thread {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 4px 8px 12px;
   display: flex;
@@ -186,18 +196,20 @@ html, body {
   width: 100%;
   max-width: 760px;
   margin: 0 auto;
+  padding-bottom: 18px;
 }
 .thread:empty::before { content: "no messages yet"; font: 400 11px/1 var(--mono); color: var(--dimmer); }
 .msg { display: flex; flex-direction: column; gap: 4px; max-width: 74ch; }
 .msg .who { font: 500 9px/1 var(--sans); letter-spacing: 0.26em; text-transform: uppercase; color: var(--dimmer); }
-.msg .body { font: 400 13.5px/1.6 var(--sans); color: #dfe3f4; white-space: pre-wrap; }
+.msg { flex: 0 0 auto; }
+.msg .body { display: block; font: 400 13.5px/1.65 var(--sans); color: #dfe3f4; white-space: pre-wrap; word-break: break-word; }
 .msg.me { align-self: flex-end; align-items: flex-end; text-align: right; }
 .msg.me .body { color: #b9c0dd; }
 .msg.me .who { color: var(--dimmer); }
 .msg.err .who { color: var(--red); }
 .msg.err .body { color: #ffc9c9; font-family: var(--mono); font-size: 12px; }
 
-.composer { display: flex; align-items: center; gap: 10px; padding: 10px 8px 16px; width: 100%; max-width: 760px; margin: 0 auto; }
+.composer { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 16px; width: 100%; max-width: 760px; margin: 0 auto; }
 .tick { width: 7px; height: 7px; background: var(--violet); transform: rotate(45deg); opacity: 0.75; }
 .composer input {
   flex: 1 1 auto;
@@ -261,3 +273,63 @@ body[data-state="offline"] { filter: saturate(0.35) brightness(0.82); }
   .frame { grid-template-columns: 250px minmax(0, 1fr); }
   .rail.right { display: none; }
 }
+
+/* a chat in the rail: title, when, and a delete that asks first */
+.card.chat { position: relative; cursor: default; }
+.card.chat .card-title { font: 400 12px/1.35 var(--sans); color: #cdd2e6; }
+.card.chat .card-when { font: 400 10px/1.2 var(--mono); color: var(--dimmer); }
+.card.chat button.remove {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 18px; height: 18px;
+  display: grid; place-items: center;
+  background: transparent; border: 1px solid transparent;
+  color: var(--dimmer);
+  font: 400 13px/1 var(--sans);
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 120ms ease;
+}
+.card.chat:hover button.remove, .card.chat:focus-within button.remove { opacity: 1; }
+.card.chat button.remove:hover { color: var(--red); border-color: rgba(255,93,93,0.4); }
+
+/* the dialog: the same shape as the rest of the page, not a browser alert */
+.dialog {
+  border: 1px solid var(--hair);
+  background: linear-gradient(180deg, rgba(18,20,34,0.98), rgba(10,11,20,0.98));
+  color: var(--ink);
+  padding: 0;
+  max-width: 34rem;
+  width: calc(100% - 4rem);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7);
+}
+.dialog::backdrop { background: rgba(4, 5, 12, 0.72); backdrop-filter: blur(3px); }
+.dialog-body { padding: 22px 24px 18px; display: flex; flex-direction: column; gap: 12px; }
+.dialog-kind { font: 500 9.5px/1 var(--sans); letter-spacing: 0.28em; text-transform: uppercase; color: var(--red); }
+.dialog h2 { margin: 0; font: 500 16px/1.35 var(--sans); color: var(--ink); letter-spacing: 0.01em; }
+.dialog pre {
+  margin: 0;
+  font: 400 12px/1.6 var(--mono);
+  color: #cfd4ea;
+  background: rgba(0, 0, 0, 0.35);
+  border-left: 2px solid rgba(255, 93, 93, 0.55);
+  padding: 10px 12px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dialog-actions button {
+  font: 500 10px/1 var(--sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 10px 16px;
+  background: transparent;
+  border: 1px solid var(--hair);
+  color: var(--dim);
+  cursor: pointer;
+}
+.dialog-actions button:hover { color: var(--ink); }
+.dialog-actions button.ghost[hidden] { display: none; }
+.dialog-actions button#dialog-confirm { border-color: rgba(255, 93, 93, 0.5); color: #ffc9c9; }

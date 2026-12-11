@@ -7,6 +7,7 @@ import {
   ConfigSchema,
   createRedactor,
   describeProviders,
+  declaredModels,
   egressHosts,
   expandHome,
   loadConfig,
@@ -208,5 +209,19 @@ describe("the provider registry", () => {
     expect(lines.join("\n")).not.toContain("another-secret-value-9876");
     expect(lines[0]).toContain("key set");
     expect(lines[1]).toContain("key missing");
+  });
+});
+
+describe("the config that ships", () => {
+  test("empero is declared, so it appears in the dashboard's models without an edit", async () => {
+    const shipped = await loadConfig(`${import.meta.dir}/../../../eva.config.ts`);
+    expect(declaredModels(shipped, "empero")).toEqual(["empero/otter-alpha"]);
+    const entry = shipped.providers.empero;
+    expect(entry?.kind).toBe("openai-compatible");
+    expect(entry?.apiKey).toBe("env:EMPERO_API_KEY");
+    expect(entry?.baseURL).toBe("https://api.empero.org/v1");
+    // The roles are untouched: the shipped default is still the stub, and the
+    // model is picked from the dashboard rather than baked into the file.
+    expect(shipped.roles.chat?.model).toBe("stub/echo");
   });
 });

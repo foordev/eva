@@ -3,7 +3,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema, writeRoleOverride } from "@eva/config";
-import { openDatabase } from "@eva/memory";
+import {
+  countFacts,
+  createConversation,
+  openDatabase,
+  recordMessage,
+  rememberFact,
+} from "@eva/memory";
 import type { PolicyContext } from "@eva/tools";
 import { startPage, type PageHandle } from "../src/page";
 
@@ -218,5 +224,32 @@ describe("the page's telemetry", () => {
     writeRoleOverride(rolesPath, { chat: "stub/second" });
     const after = (await (await get(handle, "/api/state")).json()) as { model: string };
     expect(after.model).toBe("stub/second");
+  });
+});
+
+describe("deleting a chat", () => {
+  test("removes the conversation and its messages, and leaves the facts it taught", async () => {
+    const db = openDatabase(":memory:");
+    const conversationId = createConversation(db, "cli", "a chat to delete");
+    recordMessage(db, { conversationId, role: "user", content: "remember I like short answers" });
+    recordMessage(db, { conversationId, role: "assistant", content: "noted" });
+    rememberFact(db, { kind: "preference", text: "Prefers short answers." });
+
+    page = startPage({ config, db, policy, port: 0 });
+    const handle = page;
+    const state = (await (await get(handle, "/api/state")).json()) as {
+      conversations: Array<{ id: string; messages: number }>;
+    };
+    expect(state.conversations.map((chat) => chat.id)).toContain(conversationId);
+    expect(state.conversations[0]?.messages).toBe(2);
+
+    const removed = await post(handle, "/api/conversations/delete", { id: conversationId });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ id: conversationId, messages: 2, runs: 0 });
+
+    const after = (await (await get(handle, "/api/state")).json()) as { conversations: Array<{ id: string }> };
+    expect(after.conversations.map((chat) => chat.id)).not.toContain(conversationId);
+    // The fact survives: what eva learned is not the chat it learned it in.
+    expect(countFacts(db)).toBe(1);
   });
 });

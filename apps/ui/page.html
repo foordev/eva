@@ -24,8 +24,8 @@
       <div class="rail-title"><span>needs you</span></div>
       <div id="card-slot"></div>
     </div>
-    <div class="rail-title"><span>runs</span></div>
-    <div id="runs" class="cards"></div>
+    <div class="rail-title"><span>chats</span></div>
+    <div id="chats" class="cards"></div>
   </aside>
 
   <main class="centre">
@@ -68,6 +68,17 @@
     <button type="button" id="stop" class="pill">stop</button>
   </footer>
   <audio id="player" hidden></audio>
+  <dialog id="dialog" class="dialog">
+    <div class="dialog-body">
+      <div class="dialog-kind" id="dialog-kind"></div>
+      <h2 id="dialog-title"></h2>
+      <pre id="dialog-text"></pre>
+      <div class="dialog-actions">
+        <button type="button" id="dialog-cancel" class="ghost">cancel</button>
+        <button type="button" id="dialog-confirm">close</button>
+      </div>
+    </div>
+  </dialog>
 </div>
 <script src="/orb.js"></script>
 <script src="/app.js"></script>

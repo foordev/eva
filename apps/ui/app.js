@@ -13,7 +13,8 @@
   const form = document.getElementById("composer");
   const stopButton = document.getElementById("stop");
   const cardSlot = document.getElementById("card-slot");
-  const runsBox = document.getElementById("runs");
+  const chatsBox = document.getElementById("chats");
+  const dialog = document.getElementById("dialog");
 
   let seq = 0;
   let state = "offline";
@@ -67,6 +68,7 @@
     body.textContent = text;
     wrap.append(who, body);
     thread.append(wrap);
+    document.querySelector(".presence").classList.add("compact");
     thread.scrollTop = thread.scrollHeight;
     return body;
   }
@@ -135,25 +137,69 @@
     deny.focus();
   }
 
-  function renderRuns(runs) {
-    runsBox.replaceChildren();
-    for (const run of runs || []) {
+  // One dialog for the page: an error, or a confirmation. It is the only place
+  // that asks for a decision, and it can only answer yes or no to a question the
+  // runner raised.
+  function showDialog(options) {
+    document.getElementById("dialog-kind").textContent = options.kind || "";
+    document.getElementById("dialog-title").textContent = options.title;
+    document.getElementById("dialog-text").textContent = options.text || "";
+    const cancel = document.getElementById("dialog-cancel");
+    const confirm = document.getElementById("dialog-confirm");
+    cancel.hidden = !options.confirm;
+    cancel.textContent = options.cancelLabel || "cancel";
+    confirm.textContent = options.confirmLabel || "close";
+    return new Promise((resolve) => {
+      const done = (value) => {
+        dialog.close();
+        resolve(value);
+      };
+      cancel.onclick = () => done(false);
+      confirm.onclick = () => done(options.confirm ? true : undefined);
+      dialog.oncancel = (event) => {
+        event.preventDefault();
+        done(false);
+      };
+      dialog.showModal();
+      (options.confirm ? cancel : confirm).focus();
+    });
+  }
+
+  function renderChats(chats) {
+    chatsBox.replaceChildren();
+    for (const chat of chats || []) {
       const box = document.createElement("div");
-      box.className = "card";
-      const row = document.createElement("div");
-      row.className = "card-row";
-      const dot = document.createElement("span");
-      dot.className = `dot ${run.status === "ok" ? "ok" : run.status === "error" ? "error" : "running"}`;
-      const name = document.createElement("span");
-      name.className = "card-name";
-      name.textContent = (run.role || "chat") + (run.model ? ` · ${String(run.model).split("/").pop()}` : "");
-      row.append(dot, name);
-      const meta = document.createElement("span");
-      meta.className = "card-meta";
-      const when = run.started_at ? new Date(run.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-      meta.textContent = `${when} ${run.status || ""}${run.steps ? ` · ${run.steps} steps` : ""}`;
-      box.append(row, meta);
-      runsBox.append(box);
+      box.className = "card chat";
+      const title = document.createElement("div");
+      title.className = "card-title";
+      title.textContent = (chat.title || "untitled").slice(0, 60);
+      const when = document.createElement("div");
+      when.className = "card-when";
+      const stamp = chat.last_message_at || chat.created_at;
+      when.textContent = `${chat.messages} message${chat.messages === 1 ? "" : "s"} · ${stamp ? new Date(stamp).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}`;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.title = "delete this chat";
+      remove.setAttribute("aria-label", `delete ${title.textContent}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", async () => {
+        const yes = await showDialog({
+          kind: "delete",
+          title: "Delete this chat?",
+          text: `${title.textContent}\n\nThe messages and the runs in it go. What eva learned as facts stays.`,
+          confirm: true,
+          confirmLabel: "delete",
+        });
+        if (!yes) return;
+        await fetch("/api/conversations/delete", {
+          method: "POST",
+          headers: { "x-eva-session": token, "content-type": "application/json" },
+          body: JSON.stringify({ id: chat.id }),
+        }).catch(() => null);
+      });
+      box.append(remove, title, when);
+      chatsBox.append(box);
     }
   }
 
@@ -166,12 +212,13 @@
       el("t-stream").textContent = "live";
       applyState(snap.state);
       thread.replaceChildren();
+      document.querySelector(".presence").classList.toggle("compact", (snap.transcript || []).length > 0);
       for (const message of snap.transcript || []) {
         if (message.role === "user" || message.role === "assistant") addMessage(message.role, message.content);
       }
       card = snap.card;
       renderCard();
-      renderRuns(snap.runs);
+      renderChats(snap.conversations);
       el("t-run").textContent = snap.runId ? snap.runId.slice(0, 14) : "none";
       if (snap.model) {
         el("t-model").textContent = String(snap.model);
@@ -227,18 +274,22 @@
     if (event.type === "message-end") {
       assistantBody = null;
       if (event.error) {
-        // A failure that only shows for four seconds in a corner is how "nothing
-        // came back" happens. The reason goes in the thread, where the answer
-        // would have been.
-        addMessage("error", event.error);
+        // A failure gets a dialog, not a line in the transcript: it is not part
+        // of the conversation, and it must be impossible to scroll past.
+        void showDialog({
+          kind: "run failed",
+          title: "The run stopped before it answered",
+          text: event.error,
+          confirmLabel: "dismiss",
+        });
       } else if (lastAnswer && voice.tts) {
         void speak(lastAnswer);
       }
       return;
     }
 
-    if (event.type === "runs") {
-      renderRuns(event.runs);
+    if (event.type === "chats") {
+      renderChats(event.chats);
       return;
     }
   }
