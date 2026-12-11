@@ -46,3 +46,23 @@ describe("the face", () => {
     expect(read("apps/ui/face.css")).toContain("@media (prefers-reduced-motion: reduce)");
   });
 });
+
+/**
+ * The page has its own chrome classes, and a component that reuses one of their
+ * names inherits whatever that rule does. It has bitten three times: `.grid` hid
+ * the dialog, `.composer button` stripped the SEND fill, and `.tick` (a rotated
+ * diamond in the rail) was drawing the face's corner ticks as a stray chevron
+ * across the middle of the head. Every class the face draws is namespaced, and
+ * this is what keeps it that way.
+ */
+describe("the face's class names", () => {
+  test("are all namespaced, and none of them matches a rule in the page's own CSS", () => {
+    const drawn = [...read("apps/ui/face.js").matchAll(/class: "([a-z-]+)"/g)].map((match) => match[1] ?? "");
+    expect(drawn.length).toBeGreaterThan(3);
+    const pageCss = read("apps/ui/style.css");
+    const collisions = drawn.filter(
+      (name) => !name.startsWith("face-") || new RegExp(`\\.${name}(?![\\w-])`).test(pageCss),
+    );
+    expect(collisions).toEqual([]);
+  });
+});

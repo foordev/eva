@@ -142,14 +142,14 @@ html, body {
 /* The presence keeps the slot the orb had, so nothing on the page moves when the
    face changes size: the box is the space, and the face is 90px inside it. */
 .presence { position: relative; flex: 0 0 auto; height: min(34vh, 360px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 8px; }
-#face { width: 90px; height: 90px; flex: 0 0 auto; transition: width 240ms ease, height 240ms ease, opacity 240ms ease; }
+#face { width: 150px; height: 150px; flex: 0 0 auto; transition: width 240ms ease, height 240ms ease, opacity 240ms ease; }
 .presence-label { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 16px; }
 .state-name { color: #F3F4F4; letter-spacing: 0.34em; }
 .state-note { font: 400 11px/1.3 var(--mono); color: var(--dimmer); letter-spacing: 0.02em; }
 /* Once a conversation is on screen the face recedes: the transcript is the thing
    being read, and the presence label stops crowding its first line. */
 .presence.compact { height: min(17vh, 168px); padding-top: 2px; }
-.presence.compact #face { width: 66px; height: 66px; opacity: 0.8; }
+.presence.compact #face { width: 96px; height: 96px; opacity: 0.8; }
 .presence.compact .state-note { display: none; }
 
 

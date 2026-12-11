@@ -258,12 +258,19 @@ outline and an inner bezel, corner ticks outside it, two narrow capsule eyes wit
 a small aperture in each, and a mouth of six thin bars. 90px on the page, in the
 same slot, so nothing around it moves.
 
+**Why the eye is hollow.** A filled eye with a dark dot in it is the cartoon
+eyeball idiom, and no amount of squaring the dot fixes that. The eye is a stroke
+and the pupil is a fill, the same way the head is a stroke and the mouth is a
+fill; the pupil carries most of the gaze travel and is clamped so it stays inside
+the outline. That is what reads as a sensor rather than as a face.
+
 **What makes it read as alive.** Three things, none of them a fixed loop:
 
 - the eyes blink on an interval between three and seven seconds, 120ms a blink,
   because a metronome reads as a loading spinner;
-- the eyes follow the pointer, eased, over about 6px of travel, and wander slowly
-  when nobody has moved the cursor for four seconds;
+- the eyes follow the pointer, eased: the pupil moves about 4px inside its
+  outline and the eye about 5px with it, and both wander slowly when nobody has
+  moved the cursor for four seconds;
 - the bars move on the text as it streams in: the energy decays when the stream
   pauses and the phase advances with the characters, so the mouth is driven by
   the answer rather than by a timer.
@@ -283,10 +290,17 @@ red for a failure, the dim tone for a dead stream.
 **Motion off.** `prefers-reduced-motion` draws one static frame: no blink, no
 sweep, pupils centred, no glow animation.
 
-**What is not proven.** It was looked at in Chrome, at 120px in the preview grid
-and at 90px on the real page, by screenshot. It has not been run on his laptop,
-so the frame cost is still unmeasured, and no other browser has been checked. The
-pointer following was exercised with a synthetic pointer event, not by hand. The
-eyes read a little friendlier than the "slightly uncanny" aim: the shapes are
-geometry and the pupils are apertures, but two symmetric eyes at this size still
-land on the friendly side of the line.
+**What is proven, and how.** Chrome only, by screenshot on the real page at
+150px. The blink was measured rather than caught: the eye group's `scaleY` goes
+from 1 to 0.165 and back inside about 125ms, on an interval redrawn each time
+between three and seven seconds. The gaze was measured the same way: with the
+pointer at the right edge the eye group sits at +3.6 units and the pupil at the
+right of its outline, and at the left edge both mirror it. `prefers-reduced-motion`
+was checked by emulating it: no blink, no sweep, pupils centred, no glow
+animation.
+
+**What is not proven.** His laptop, so the frame cost is still unmeasured, and no
+other browser. The pointer following was exercised with synthetic pointer events,
+not by hand. The scanline reads as a highlight rather than as a sweep in a still
+image; only motion shows it. `idle` and `listening` differ mainly in glow cadence
+and outline brightness, which a still barely shows.

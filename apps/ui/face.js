@@ -32,7 +32,9 @@
   const EYE_X = [46, 74];
   // Narrow capsules rather than round eyes: at this size a round eye with a
   // round pupil is a cartoon, and a lens is not.
-  const EYE = { w: 10, h: 13, rx: 5 };
+  const EYE = { w: 12, h: 14, rx: 6 };
+  /** The pupil is a filled square: the one solid mark inside the outline. */
+  const PUPIL = 3;
   const MOUTH_Y = 86;
   const BAR = { w: 2.4, gap: 3.6, count: 6 };
   /** How far the eyes travel, in units. 8 units is 6px at 90px: the small range
@@ -98,7 +100,7 @@
       svg.append(defs);
 
       this.head = el("rect", {
-        class: "head",
+        class: "face-head",
         x: HEAD.x,
         y: HEAD.y,
         width: HEAD.w,
@@ -108,7 +110,7 @@
       // The bezel: one more hairline inside the outline. Two strokes are most of
       // what makes a shape read as an instrument rather than as an icon.
       this.bezel = el("rect", {
-        class: "bezel",
+        class: "face-bezel",
         x: HEAD.x + 5,
         y: HEAD.y + 5,
         width: HEAD.w - 10,
@@ -126,7 +128,7 @@
         { x: HEAD.x + HEAD.w, y: HEAD.y + HEAD.h, dx: 1, dy: 1 },
       ];
       for (const corner of corners) {
-        const group = el("g", { class: "tick" });
+        const group = el("g", { class: "face-tick" });
         group.append(
           el("line", {
             x1: corner.x + corner.dx * 3,
@@ -145,7 +147,7 @@
         this.ticks.push(group);
       }
 
-      this.scan = el("g", { class: "scan", "clip-path": `url(#${this.id}-clip)` });
+      this.scan = el("g", { class: "face-scan", "clip-path": `url(#${this.id}-clip)` });
       this.scanBand = el("rect", {
         x: HEAD.x,
         y: HEAD.y,
@@ -162,9 +164,14 @@
       this.eyes = [];
       this.pupils = [];
       for (const cx of EYE_X) {
-        const group = el("g", { class: "eye-group" });
+        const group = el("g", { class: "face-eye-group" });
+        // The eye is a hairline outline with nothing filled in it, and the
+        // pupil is the only solid thing inside. A filled eye with a dark hole
+        // in it is the cartoon eyeball idiom whatever shape the hole is; a
+        // stroke for the eye and a fill for the pupil is how the rest of this
+        // drawing works, and it reads as a sensor rather than as a face.
         const eye = el("rect", {
-          class: "eye",
+          class: "face-eye",
           x: cx - EYE.w / 2,
           y: EYE_Y - EYE.h / 2,
           width: EYE.w,
@@ -175,12 +182,12 @@
         // square core reads as an aperture, which is the difference between an
         // instrument and a toy.
         const pupil = el("rect", {
-          class: "pupil",
-          x: cx - 1.2,
-          y: EYE_Y - 1.6,
-          width: 2.4,
-          height: 3.2,
-          rx: 0.8,
+          class: "face-pupil",
+          x: cx - PUPIL / 2,
+          y: EYE_Y - PUPIL / 2,
+          width: PUPIL,
+          height: PUPIL,
+          rx: 0.6,
         });
         group.append(eye, pupil);
         svg.append(group);
@@ -193,7 +200,7 @@
       const start = VIEW / 2 - span / 2;
       for (let index = 0; index < BAR.count; index += 1) {
         const bar = el("rect", {
-          class: "bar",
+          class: "face-bar",
           x: start + index * (BAR.w + BAR.gap),
           y: MOUTH_Y - 1.5,
           width: BAR.w,
@@ -309,12 +316,14 @@
       const eyeScale = open * narrow * widen;
       const eyeShift = state === "error" ? 1.5 : 0;
 
-      // The eye and its pupil move together, so the pupil never leaves the eye:
-      // 6 units of travel is the ~6px of look that reads as attention.
-      const eyeX = this.gaze.x * 0.75;
-      const eyeY = this.gaze.y * 0.75 + eyeShift;
-      const pupilX = this.gaze.x * 0.22;
-      const pupilY = this.gaze.y * 0.22;
+      // The pupil is what should be seen moving, so it carries most of the
+      // travel and the eye carries the rest; the pupil is clamped to stay inside
+      // the outline rather than sliding out of it.
+      const inside = EYE.w / 2 - PUPIL / 2 - 1;
+      const eyeX = this.gaze.x * 0.45;
+      const eyeY = this.gaze.y * 0.45 + eyeShift;
+      const pupilX = clamp(this.gaze.x * 0.55, -inside, inside);
+      const pupilY = clamp(this.gaze.y * 0.55, -inside, inside);
 
       for (let index = 0; index < this.eyes.length; index += 1) {
         const cx = EYE_X[index];
@@ -322,8 +331,8 @@
           "transform",
           `translate(${eyeX.toFixed(2)} ${eyeY.toFixed(2)}) translate(0 ${EYE_Y}) scale(1 ${eyeScale.toFixed(3)}) translate(0 ${-EYE_Y})`,
         );
-        this.pupils[index].setAttribute("x", (cx - 1.2 + pupilX).toFixed(2));
-        this.pupils[index].setAttribute("y", (EYE_Y - 1.6 + pupilY).toFixed(2));
+        this.pupils[index].setAttribute("x", (cx - PUPIL / 2 + pupilX).toFixed(2));
+        this.pupils[index].setAttribute("y", (EYE_Y - PUPIL / 2 + pupilY).toFixed(2));
       }
 
       // The mouth. Its energy is the text that has arrived and not yet decayed,

@@ -25,58 +25,63 @@
   max-width: 300px;
   max-height: 300px;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle, var(--face-glow) 0%, transparent 62%);
-  opacity: 0.3;
+  background: radial-gradient(circle, var(--face-glow) 0%, transparent 70%);
+  opacity: 0.28;
   pointer-events: none;
 }
 
 .face svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; }
 
-.face .head {
-  fill: none;
+.face .face-head {
+  /* A shallow panel, not a flat fill: the page's floor lines run behind the
+     face, and an outline with nothing in it let them read as scratches across
+     the chin. This keeps the room visible without letting it into the head. */
+  fill: var(--base, #2C2C2C);
+  fill-opacity: 0.96;
   stroke: var(--face-ink);
   stroke-width: 1.2;
   stroke-opacity: 0.22;
   transition: stroke 240ms ease, stroke-opacity 240ms ease;
 }
-.face .bezel { fill: none; stroke: var(--face-ink); stroke-width: 0.7; stroke-opacity: 0.09; }
-.face .tick { stroke: var(--face-ink); stroke-width: 1; stroke-opacity: 0.32; }
-.face .eye { fill: var(--face-ink); }
-/* The pupil is a hole, not a dot: it is cut out of the eye in the page's own
-   charcoal, so it reads as an aperture at 90px. */
-.face .pupil { fill: var(--base, #2C2C2C); }
-.face .bar { fill: var(--face-ink); fill-opacity: 0.78; }
-.face .scan { opacity: 0; transition: opacity 200ms ease; }
-.face .scan line, .face .scan rect:last-child { fill: var(--face-ink); fill-opacity: 0.5; }
+.face .face-bezel { fill: none; stroke: var(--face-ink); stroke-width: 0.7; stroke-opacity: 0.09; }
+.face .face-tick { stroke: var(--face-ink); stroke-width: 1; stroke-opacity: 0.32; }
+/* Stroke for the eye, fill for the pupil, the same way the head is a stroke and
+   the mouth is a fill. A filled eye with a dark dot in it is an eyeball; an
+   outline with a solid pupil in it is a sensor. */
+.face .face-eye { fill: none; stroke: var(--face-ink); stroke-width: 1.1; stroke-opacity: 0.72; }
+.face .face-pupil { fill: var(--face-ink); }
+.face .face-bar { fill: var(--face-ink); fill-opacity: 0.78; }
+.face .face-scan { opacity: 0; transition: opacity 200ms ease; }
+.face .face-scan line, .face .face-scan rect:last-child { fill: var(--face-ink); fill-opacity: 0.5; }
 
 /* The state is the face, not a badge next to it: each one changes the tint, the
    glow and (in face.js) the eyes. Nothing here adds a colour the page does not
    already own. */
 .face[data-state="listening"] { --face-glow: var(--accent-ink, #E7A6B6); }
 .face[data-state="thinking"] { --face-glow: var(--accent-ink, #E7A6B6); }
-.face[data-state="thinking"] .scan { opacity: 1; }
+.face[data-state="thinking"] .face-scan { opacity: 1; }
 /* Listening is attention, not just volume: the outline and the corner ticks
    brighten, so the state is readable in a still as well as in motion. */
-.face[data-state="listening"] .head { stroke-opacity: 0.32; }
-.face[data-state="listening"] .tick { stroke-opacity: 0.55; }
+.face[data-state="listening"] .face-head { stroke-opacity: 0.32; }
+.face[data-state="listening"] .face-tick { stroke-opacity: 0.55; }
 .face[data-state="waiting_approval"] {
   --face-ink: var(--warn, #F0C48A);
   --face-glow: var(--warn, #F0C48A);
 }
-.face[data-state="waiting_approval"] .head { stroke-opacity: 0.4; }
+.face[data-state="waiting_approval"] .face-head { stroke-opacity: 0.4; }
 .face[data-state="error"] {
   --face-ink: var(--bad, #F0A0A0);
   --face-glow: var(--bad, #F0A0A0);
 }
-.face[data-state="error"] .head { stroke-opacity: 0.38; }
+.face[data-state="error"] .face-head { stroke-opacity: 0.38; }
 .face[data-state="offline"] {
   --face-ink: var(--dimmer, #B9ACB2);
   --face-glow: var(--dimmer, #B9ACB2);
 }
-.face[data-state="offline"] .head { stroke-opacity: 0.16; }
+.face[data-state="offline"] .face-head { stroke-opacity: 0.16; }
 /* Offline keeps the outline and loses the eyes: a dead stream is not a calm one. */
-.face[data-state="offline"] .eye { fill-opacity: 0.16; }
-.face[data-state="offline"] .pupil { fill-opacity: 0; }
+.face[data-state="offline"] .face-eye { stroke-opacity: 0.2; }
+.face[data-state="offline"] .face-pupil { fill-opacity: 0; }
 
 /* Only the states whose behaviour is a slow pulse get one. A glow that breathes
    in every state would say nothing in any of them. */
@@ -99,5 +104,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .face .face-glow { animation: none !important; opacity: 0.4; }
-  .face .head, .face .scan { transition: none; }
+  .face .face-head, .face .face-scan { transition: none; }
 }
