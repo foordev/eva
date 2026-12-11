@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "./button";
 import { Input } from "./input";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card";
+import { createCardNotifier, type Permission } from "./notify";
 import { refuseIsland } from "./bundle-guard";
 
 export type Approval = {
@@ -104,7 +105,7 @@ function ApprovalCard({ card }: { card: Approval }) {
     sink.onDecide?.(card.id, decision);
   };
   return (
-    <Card className="gap-3 border-[#4A3D43] bg-[#232323] py-4 text-[#F3F4F4] ring-0">
+    <Card data-card-id={card.id} className="gap-3 border-[#4A3D43] bg-[#232323] py-4 text-[#F3F4F4] ring-0">
       <CardHeader className="px-4">
         <CardTitle className="flex items-center gap-2 font-mono text-[11px] font-normal tracking-[0.08em] text-[#F3F4F4]">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-[#F0C48A]" />
@@ -147,11 +148,62 @@ function ApprovalCard({ card }: { card: Approval }) {
   );
 }
 
+/**
+ * The doorbell, wired to the browser. The rules live in ./notify.ts and are
+ * tested there; this only hands it the real Notification, the real visibility
+ * and the real title. A notification can focus the tab and point at a card, and
+ * that is all it can do: the decision is still a button on the card.
+ */
+const doorbell = createCardNotifier({
+  permission: (): Permission => {
+    if (typeof Notification === "undefined") return "unsupported";
+    return Notification.permission as Permission;
+  },
+  show: ({ title, body, tag, onClick }) => {
+    const raised = new Notification(title, { body, tag });
+    raised.onclick = () => {
+      window.focus();
+      onClick();
+      raised.close();
+    };
+  },
+  // Either one alone is enough: a visible tab in an unfocused window is not being
+  // looked at, and a focused window on a hidden tab is not either.
+  isHidden: () => document.visibilityState === "hidden" || !document.hasFocus(),
+  setTitle: (title) => {
+    document.title = title;
+  },
+  baseTitle: "eva",
+  onOpen: (cardId) => {
+    const card = document.querySelector(`[data-card-id="${cardId}"]`);
+    card?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  },
+});
+
 const composerSlot = document.getElementById("composer");
 const cardSlot = document.getElementById("card-slot");
 if (!refuseIsland()) {
   if (composerSlot) createRoot(composerSlot).render(<Composer />);
   if (cardSlot) createRoot(cardSlot).render(<ApprovalCards />);
+
+  (window as unknown as { evaNotify: unknown }).evaNotify = {
+    sync(cards: Array<{ id: string; tool: string; reason?: string | null }>) {
+      return doorbell.sync(cards);
+    },
+    permission: (): Permission => {
+      if (typeof Notification === "undefined") return "unsupported";
+      return Notification.permission as Permission;
+    },
+    /** Asked from a click, never on load. A denied answer is never asked again. */
+    async request(): Promise<{ permission: Permission; note: string | null }> {
+      if (typeof Notification === "undefined") return { permission: "unsupported", note: doorbell.note("unsupported") };
+      if (Notification.permission !== "default") {
+        return { permission: Notification.permission as Permission, note: doorbell.note(Notification.permission as Permission) };
+      }
+      const permission = (await Notification.requestPermission()) as Permission;
+      return { permission, note: doorbell.note(permission) };
+    },
+  };
 
   (window as unknown as { evaControls: unknown }).evaControls = {
   onSend(fn: (text: string) => void) {

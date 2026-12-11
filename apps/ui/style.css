@@ -115,6 +115,16 @@ html, body {
 
 .sub.mono { font-family: var(--mono); letter-spacing: 0.12em; color: var(--dimmer); }
 /* The way to the inventory, in the header's own voice: a link, not a button. */
+/* The alert channel's own line. It sits in the rail because that is where a card
+ * appears, and it says what to do rather than only that something failed. */
+#notify { margin-bottom: 14px; }
+.notify-note { margin: 0 0 6px; font: 500 10.5px/1.5 var(--sans); color: var(--dimmer); letter-spacing: 0.02em; }
+.notify-enable {
+  appearance: none; background: transparent; border: 1px solid var(--hair-2); border-radius: 2px;
+  color: var(--muted, #B9ACB2); font: 500 9px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase;
+  padding: 5px 8px; cursor: pointer;
+}
+.notify-enable:hover { color: var(--ink); border-color: var(--accent-tint, #E7A6B6); }
 .head-link { text-decoration: none; border-bottom: 1px solid transparent; }
 .head-link:hover { color: var(--accent-tint, #E7A6B6); border-bottom-color: currentColor; }
 .spacer { flex: 1 1 auto; }

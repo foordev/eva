@@ -143,6 +143,38 @@
     );
   }
 
+  // The doorbell: told about the cards now on screen, and nothing else. It rings
+  // once per card, only while the tab is hidden, and it never decides anything.
+  function syncNotify() {
+    const result = window.evaNotify?.sync(
+      cards.map((card) => ({ id: card.id, tool: card.tool, reason: card.reason })),
+    );
+    const noteEl = document.getElementById("notify-note");
+    const box = document.getElementById("notify");
+    const enable = document.getElementById("notify-enable");
+    const permission = window.evaNotify?.permission() ?? "unsupported";
+    if (noteEl) noteEl.textContent = result?.note ?? "";
+    if (box) box.hidden = !result?.note && permission !== "default";
+    if (enable) enable.hidden = permission !== "default";
+  }
+
+  document.addEventListener("visibilitychange", syncNotify);
+  window.addEventListener("focus", syncNotify);
+  window.addEventListener("blur", syncNotify);
+
+  document.getElementById("notify-enable")?.addEventListener("click", async () => {
+    // A real gesture, because the browser requires one and because asking on load
+    // is how a person ends up blocking the prompt without reading it.
+    const answer = await window.evaNotify?.request();
+    const noteEl = document.getElementById("notify-note");
+    const box = document.getElementById("notify");
+    const enable = document.getElementById("notify-enable");
+    if (noteEl) noteEl.textContent = answer?.note ?? "";
+    if (box) box.hidden = !answer?.note;
+    if (enable) enable.hidden = true;
+    syncNotify();
+  });
+
   window.evaControls?.onDecide(async (id, decision) => {
     const card = cards.find((entry) => entry.id === id);
     if (!card) return;
@@ -299,6 +331,7 @@
       }
       cards = snap.cards ?? (snap.card ? [snap.card] : []);
       renderCards();
+      syncNotify();
       renderChats(snap.conversations);
       el("t-run").textContent = snap.runId ? snap.runId.slice(0, 14) : "none";
       if (snap.model) {
@@ -345,12 +378,14 @@
     if (event.type === "card") {
       cards = [...cards.filter((entry) => entry.id !== event.card.id), event.card];
       renderCards();
+      syncNotify();
       return;
     }
 
     if (event.type === "card-cleared") {
       cards = cards.filter((entry) => entry.id !== event.id);
       renderCards();
+      syncNotify();
       return;
     }
 
