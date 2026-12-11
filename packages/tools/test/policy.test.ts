@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
-import { evaluate, type PolicyContext } from "../src/index";
+import { evaluate, KNOWN_TOOLS, TOOL_DEFINITIONS, type PolicyContext } from "../src/index";
 
 const keyboard: PolicyContext = {
   channel: "cli",
@@ -178,5 +178,21 @@ describe("memory and wakes", () => {
     expect(evaluate("wake.create", { prompt: "check", at: "2026-12-11T09:00:00Z" }, remote).decision).toBe("ask");
     expect(evaluate("wake.cancel", { id: "wake_1" }, remote).decision).toBe("ask");
     expect(evaluate("wake.list", {}, remote).decision).toBe("auto");
+  });
+});
+
+/**
+ * The list `eva tools` prints and the sub-agents narrow to is derived from the
+ * registry now, because it was a second hand-written list of the same twelve
+ * names. These two checks keep it that way: the list is the registry, and every
+ * tool in it has a real verdict rather than the `tool.unknown` default.
+ */
+describe("the registry and the tier table agree", () => {
+  test("the known list is the registry, and every tool has a case", () => {
+    expect([...KNOWN_TOOLS]).toEqual(TOOL_DEFINITIONS.map((definition) => definition.name));
+    for (const name of KNOWN_TOOLS) {
+      const verdict = evaluate(name, {}, keyboard);
+      expect(verdict.rule).not.toBe("tool.unknown");
+    }
   });
 });

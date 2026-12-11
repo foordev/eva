@@ -8,6 +8,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, resolve, sep } from "node:path";
 import type { Channel, Decision, PolicyVerdict, ToolTier } from "@eva/protocol";
+import { TOOL_DEFINITIONS } from "./definitions";
 
 export type PolicyContext = {
   channel: Channel;
@@ -259,19 +260,14 @@ export function evaluate(tool: string, input: PolicyInput, ctx: PolicyContext): 
   }
 }
 
-/** Every tool the registry knows, for `eva tools` and for the tests. */
-export const KNOWN_TOOLS = [
-  "fs.list",
-  "fs.read",
-  "fs.write",
-  "system.info",
-  "shell.exec",
-  "agent.spawn",
-  "memory.remember",
-  "memory.forget",
-  "memory.search",
-  "wake.create",
-  "wake.list",
-  "wake.cancel",
-] as const;
-export type KnownTool = (typeof KNOWN_TOOLS)[number];
+/**
+ * Every tool the registry knows, derived from the registry itself.
+ *
+ * This was a hand-written list of twelve names beside `TOOL_DEFINITIONS`, which
+ * is the exact failure mode this repo keeps hitting: two lists of the same thing
+ * that drift the first time someone adds a tool to one of them. `eva tools` and
+ * the sub-agents' allowed-tool narrowing read this, so a tool missing here is a
+ * tool the CLI does not show and a child may not be given.
+ */
+export const KNOWN_TOOLS: readonly string[] = TOOL_DEFINITIONS.map((definition) => definition.name);
+export type KnownTool = string;
