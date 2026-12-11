@@ -17,7 +17,7 @@ const config: EvaConfigInput = {
     // What a sub-agent runs on: cheap on purpose, and never chosen by a model.
     worker: { model: "stub/echo", fallback: [] },
     // chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] },
-    // worker: { model: "deepseek/deepseek-chat" },
+    // worker: { model: "deepseek/deepseek-flash" },
     // summary: { model: "openai/gpt-5-mini" },
   },
   providers: {
@@ -32,10 +32,13 @@ const config: EvaConfigInput = {
     },
     ollama: { kind: "openai-compatible", baseURL: "http://127.0.0.1:11434/v1", modelId: "llama3.1" },
     // lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1" },
+    // DeepSeek: the documented base URL is the bare host, and the model names
+    // are deepseek-flash and deepseek-v4-pro. deepseek-chat is not one of them.
     deepseek: {
       kind: "openai-compatible",
       apiKey: "env:DEEPSEEK_API_KEY",
-      baseURL: "https://api.deepseek.com/v1",
+      baseURL: "https://api.deepseek.com",
+      modelId: "deepseek-flash",
     },
     // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
   },
@@ -59,7 +62,9 @@ const config: EvaConfigInput = {
     jobSpendCeilingUsd: 0.5,
     daySpendCeilingUsd: 5,
     prices: {
-      "deepseek/deepseek-chat": { in: 0.28, out: 0.42 },
+      // Peak prices, per million tokens, so a budget ceiling errs high.
+      "deepseek/deepseek-flash": { in: 0.3, out: 1.2 },
+      "deepseek/deepseek-v4-pro": { in: 1.32, out: 3.96 },
       "anthropic/claude-sonnet-4-5": { in: 3, out: 15 },
       "openai/gpt-5": { in: 1.25, out: 10 },
     },

@@ -58,10 +58,10 @@
 
   function addMessage(role, text) {
     const wrap = document.createElement("div");
-    wrap.className = `msg ${role === "user" ? "me" : ""}`;
+    wrap.className = `msg ${role === "user" ? "me" : ""} ${role === "error" ? "err" : ""}`;
     const who = document.createElement("span");
     who.className = "who";
-    who.textContent = role === "user" ? "you" : "eva";
+    who.textContent = role === "user" ? "you" : role === "error" ? "run failed" : "eva";
     const body = document.createElement("span");
     body.className = "body";
     body.textContent = text;
@@ -226,7 +226,14 @@
 
     if (event.type === "message-end") {
       assistantBody = null;
-      if (lastAnswer && voice.tts && !event.error) void speak(lastAnswer);
+      if (event.error) {
+        // A failure that only shows for four seconds in a corner is how "nothing
+        // came back" happens. The reason goes in the thread, where the answer
+        // would have been.
+        addMessage("error", event.error);
+      } else if (lastAnswer && voice.tts) {
+        void speak(lastAnswer);
+      }
       return;
     }
 

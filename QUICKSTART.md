@@ -88,7 +88,7 @@ Then point the chat role at a real model. One edit in `eva.config.ts`:
 ```ts
 roles: {
   chat: { model: "anthropic/claude-sonnet-4-5", fallback: ["openai/gpt-5"] },
-  worker: { model: "deepseek/deepseek-chat" },
+  worker: { model: "deepseek/deepseek-flash" },
 },
 ```
 

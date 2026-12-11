@@ -252,10 +252,9 @@ export function startPage(options: PageOptions): PageHandle {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       send({ type: "message-end", error: message });
+      // The state stays error until the next run starts, and the reason is in the
+      // thread. A red flash nobody catches is the same as no message at all.
       setState("error", message);
-      setTimeout(() => {
-        if (state === "error") setState("idle");
-      }, 4000);
     } finally {
       currentRun = null;
       send({ type: "runs", runs: runsSummary(options.db, 6) });
@@ -419,9 +418,6 @@ export function startPage(options: PageOptions): PageHandle {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         setState("error", message);
-        setTimeout(() => {
-          if (state === "error") setState("idle");
-        }, 4000);
         return json({ error: message }, 502);
       } finally {
         transcribing = null;

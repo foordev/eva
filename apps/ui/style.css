@@ -194,6 +194,8 @@ html, body {
 .msg.me { align-self: flex-end; align-items: flex-end; text-align: right; }
 .msg.me .body { color: #b9c0dd; }
 .msg.me .who { color: var(--dimmer); }
+.msg.err .who { color: var(--red); }
+.msg.err .body { color: #ffc9c9; font-family: var(--mono); font-size: 12px; }
 
 .composer { display: flex; align-items: center; gap: 10px; padding: 10px 8px 16px; width: 100%; max-width: 760px; margin: 0 auto; }
 .tick { width: 7px; height: 7px; background: var(--violet); transform: rotate(45deg); opacity: 0.75; }
