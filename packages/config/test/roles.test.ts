@@ -8,6 +8,7 @@ import {
   checkRoleChoice,
   declaredModels,
   modelProblem,
+  providerEntry,
   readRoleOverride,
   runtimeConfig,
   writeRoleOverride,
@@ -201,5 +202,19 @@ describe("why a role cannot answer", () => {
     delete process.env.DEEPSEEK_API_KEY;
     const config = base({ chat: { model: "deepseek/deepseek-flash" } });
     expect(modelProblem(config, "chat")).toContain("no key set for DEEPSEEK_API_KEY");
+  });
+});
+
+describe("a provider the config does not spell out", () => {
+  test("stub is built in, so a role on stub/echo is healthy and can be chosen", () => {
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "stub/echo" } },
+      providers: { deepseek: { kind: "openai-compatible", baseURL: "https://api.deepseek.example", models: ["deepseek-flash"] } },
+    });
+    expect(providerEntry(config, "stub")).toMatchObject({ modelId: "echo", models: ["echo"] });
+    expect(declaredModels(config, "stub")).toEqual(["echo"]);
+    expect(checkRoleChoice(config, { provider: "stub" })).toEqual({ ok: true, ref: "stub/echo" });
+    // The default config is not a problem to report on the page or the dashboard.
+    expect(modelProblem(config, "chat")).toBeNull();
   });
 });

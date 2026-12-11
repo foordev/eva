@@ -146,3 +146,40 @@
   padding: 8px 12px;
   max-height: none;
 }
+
+/* One scrollbar on every surface that scrolls: the chats rail, the transcript, a
+   code block, and the dashboard's page. Both surfaces load this file, so the two
+   pages cannot end up disagreeing about what a scrollbar looks like. */
+.cards,
+.scroll-area,
+[data-slot="message-scroller-viewport"],
+[data-streamdown="code-block-body"] {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 123, 255, 0.35) transparent;
+}
+.cards::-webkit-scrollbar,
+.scroll-area::-webkit-scrollbar,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar,
+[data-streamdown="code-block-body"]::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.cards::-webkit-scrollbar-track,
+.scroll-area::-webkit-scrollbar-track,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-track,
+[data-streamdown="code-block-body"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cards::-webkit-scrollbar-thumb,
+.scroll-area::-webkit-scrollbar-thumb,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb,
+[data-streamdown="code-block-body"]::-webkit-scrollbar-thumb {
+  background: rgba(139, 123, 255, 0.3);
+  border-radius: 3px;
+}
+.cards::-webkit-scrollbar-thumb:hover,
+.scroll-area::-webkit-scrollbar-thumb:hover,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover,
+[data-streamdown="code-block-body"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 123, 255, 0.5);
+}

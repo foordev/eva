@@ -174,3 +174,38 @@ describe("the model switcher", () => {
     handle.stop();
   });
 });
+
+describe("the dashboard's own look and its empty model", () => {
+  test("it loads the page's stylesheet, so one scrollbar definition covers both", async () => {
+    const { handle } = ui();
+    const css = await fetch(`${handle.url.replace(/#.*$/, "")}thread.css`);
+    expect(css.status).toBe(200);
+    expect(css.headers.get("content-type")).toContain("text/css");
+    const body = await css.text();
+    // Minified, so the check is on the selectors and the property, not spacing.
+    expect(body).toContain(".scroll-area::-webkit-scrollbar");
+    // Minified to a hex with alpha, so match the colour and not the notation.
+    expect(body).toMatch(/scrollbar-color:#8b7bff[0-9a-f]{2} transparent/);
+    handle.stop();
+  });
+
+  test("a role with no model says why, in the same words the page uses", async () => {
+    const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-")));
+    const handle = startUi({
+      store,
+      // No chat role at all: the state that used to be a bare "no model".
+      config: config({
+        roles: { worker: { model: "stub/echo" } },
+        providers: { stub: { kind: "stub", models: ["echo"] } },
+      }),
+      port: 0,
+    });
+    const roles = await (
+      await fetch(`${handle.url.replace(/#.*$/, "")}api/roles`, { headers: { "x-eva-session": handle.token } })
+    ).json() as { problem: Record<string, string | null>; active: Record<string, string | null> };
+    expect(roles.active.chat).toBeNull();
+    expect(roles.problem.chat).toContain("no model is set for the chat role");
+    expect(roles.problem.worker).toBeNull();
+    handle.stop();
+  });
+});

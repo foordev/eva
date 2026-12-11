@@ -415,6 +415,7 @@ export {
   checkRoleChoice,
   declaredModels,
   modelProblem,
+  providerEntry,
   readRoleOverride,
   roleOverridePath,
   runtimeConfig,

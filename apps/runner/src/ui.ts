@@ -8,10 +8,12 @@
  * token in a header, and a JSON content type.
  */
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   ROLE_NAMES,
   checkRoleChoice,
   declaredModels,
+  modelProblem,
   readRoleOverride,
   roleOverridePath,
   runtimeConfig,
@@ -21,6 +23,7 @@ import {
   type RoleOverride,
 } from "@eva/config";
 import { SECRET_NAME, SecretError, type SecretStore } from "@eva/secrets";
+import { ensureBundle } from "./page-bundle";
 
 export type UiOptions = {
   store: SecretStore;
@@ -32,6 +35,8 @@ export type UiOptions = {
   expected?: string[];
   port?: number;
   token?: string;
+  /** Where the page's built stylesheet lives. Tests point this at a fixture. */
+  uiDir?: string;
   onWrite?: (change: { name: string; action: "set" | "delete"; surface: "ui" }) => void;
 };
 
@@ -43,98 +48,157 @@ export type UiHandle = {
 };
 
 const PAGE = `<!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-area">
 <head>
 <meta charset="utf-8">
 <title>eva keys</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/thread.css">
 <style>
-  :root { color-scheme: dark; }
-  /* The same scrollbar as the chat page: thin, violet, no track. */
-  html { scrollbar-width: thin; scrollbar-color: rgba(139, 123, 255, 0.35) #0b0d10; }
-  html::-webkit-scrollbar { width: 6px; height: 6px; }
-  html::-webkit-scrollbar-track { background: #0b0d10; }
-  html::-webkit-scrollbar-thumb { background: rgba(139, 123, 255, 0.3); border-radius: 3px; }
-  html::-webkit-scrollbar-thumb:hover { background: rgba(139, 123, 255, 0.5); }
-  body { font: 15px/1.5 system-ui, sans-serif; background: #0b0d10; color: #e8ecf1; margin: 0; padding: 3rem 1.5rem; }
-  main { max-width: 34rem; margin: 0 auto; }
-  h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: .02em; margin: 0 0 .25rem; }
-  p.note { color: #98a2b3; margin: 0 0 2rem; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; }
-  td, th { text-align: left; padding: .5rem 0; border-bottom: 1px solid #1d222a; font-size: .9rem; }
-  th { color: #98a2b3; font-weight: 500; }
-  .set { color: #4ade80; }
-  .missing { color: #fbbf24; }
-  form { display: flex; gap: .5rem; flex-wrap: wrap; }
-  form.roles { align-items: end; }
-  form.roles label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: #98a2b3; }
-  select { background: #12161c; border: 1px solid #242b35; color: #e8ecf1; padding: .45rem .5rem; border-radius: 6px; font: inherit; min-width: 16rem; }
-  input { background: #12161c; border: 1px solid #242b35; color: inherit; padding: .5rem .6rem; border-radius: 6px; font: inherit; }
-  input[name=name] { width: 12rem; }
-  input[name=value] { flex: 1 1 14rem; }
-  button { background: #1f6feb; color: #fff; border: 0; padding: .5rem .9rem; border-radius: 6px; font: inherit; cursor: pointer; }
-  button.plain { background: #1b2028; color: #cbd5e1; }
-  #status { min-height: 1.4rem; color: #98a2b3; margin-top: 1rem; font-size: .85rem; }
+  /* The same tokens as the page, because this is the same product: one dark
+     ground, hairlines instead of boxes, wide-tracked mono for anything that must
+     be read exactly, violet for eva and amber for something that needs a
+     decision. The scrollbar is not here: it is defined once in thread.css, which
+     both surfaces load. */
+  :root {
+    color-scheme: dark;
+    --base: #05060d;
+    --ink: #e7e9f5;
+    --dim: #7d84a3;
+    --dimmer: #4a5068;
+    --violet: #8b7bff;
+    --cyan: #5fd3ff;
+    --amber: #ffb648;
+    --hair: rgba(220, 226, 255, 0.11);
+    --hair-2: rgba(220, 226, 255, 0.06);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Inter", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100%; background: var(--base); color: var(--ink); font: 400 13.5px/1.6 var(--sans); padding: 38px 24px 72px; }
+  .wrap { max-width: 700px; margin: 0 auto; display: flex; flex-direction: column; gap: 34px; }
+  .mark { display: flex; align-items: center; gap: 12px; font: 400 11px/1 var(--mono); letter-spacing: 0.36em; text-transform: uppercase; }
+  .mark .sub { color: var(--dimmer); letter-spacing: 0.22em; }
+  .mark .spacer { flex: 1 1 auto; height: 1px; background: var(--hair-2); }
+  section { display: flex; flex-direction: column; gap: 12px; }
+  .title { display: flex; align-items: center; gap: 10px; font: 400 9px/1 var(--mono); letter-spacing: 0.26em; text-transform: uppercase; color: var(--dim); }
+  .title::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--hair-2); }
+  .note { margin: 0; color: var(--dim); font-size: 12.5px; max-width: 60ch; }
+  .rows { border: 1px solid var(--hair-2); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 96px 88px; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--hair-2); }
+  .row:last-child { border-bottom: 0; }
+  .row .name { font: 400 11.5px/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; }
+  .row .state { font: 400 9px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; }
+  .row .state.set { color: var(--cyan); }
+  .row .state.missing { color: var(--amber); }
+  .row .actions { display: flex; justify-content: flex-end; }
+  .empty { padding: 12px; font: 400 10px/1.5 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dimmer); }
+  form { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  label.field { display: flex; flex-direction: column; gap: 6px; font: 400 9px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dimmer); }
+  input, select { background: #12121c; border: 1px solid #242436; color: var(--ink); padding: 9px 10px; font: 400 11.5px/1.4 var(--mono); border-radius: 0; outline: none; }
+  input:focus-visible, select:focus-visible { border-color: rgba(139, 123, 255, 0.55); }
+  /* Fixed widths so a longer model name cannot reflow the row: the controls sit
+     where they were before the state changed. */
+  select { min-width: 16rem; max-width: 16rem; }
+  input[name=name] { width: 180px; }
+  input[name=value] { flex: 1 1 220px; }
+  button { font: 500 10px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; padding: 10px 14px; background: #171722; border: 1px solid #3a3a52; color: #c2c7e4; cursor: pointer; border-radius: 0; }
+  button:hover { border-color: #4c4c6a; background: #1d1d2b; color: #eef0fa; }
+  button.primary { border-color: rgba(139, 123, 255, 0.5); color: #cfc6ff; }
+  button.primary:hover { background: rgba(139, 123, 255, 0.12); border-color: rgba(139, 123, 255, 0.7); }
+  button.small { padding: 6px 10px; font-size: 9px; letter-spacing: 0.16em; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .status { min-height: 1.2rem; font: 400 10.5px/1.55 var(--mono); color: var(--dim); }
+  .status.bad { color: var(--amber); }
+  /* The same note the page's rail uses when a role has nothing to answer with:
+     a decision-shaped state gets the page's one amber, not a red alert. */
+  .problem { margin: 0; padding: 8px 10px; border-left: 2px solid rgba(255, 182, 72, 0.5); background: rgba(255, 182, 72, 0.05); font: 400 10.5px/1.55 var(--mono); color: #e8d5b0; }
+  .problem[hidden] { display: none; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Keys</h1>
-  <p class="note">Write-only. A value goes into the OS keyring and never comes back to this page.</p>
-  <table>
-    <thead><tr><th>name</th><th>state</th><th></th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <form id="form">
-    <input name="name" placeholder="NAME" autocomplete="off" spellcheck="false" required>
-    <input name="value" type="password" placeholder="value" autocomplete="off" required>
-    <button type="submit">Set</button>
-  </form>
-  <div id="status"></div>
+<div class="wrap">
+  <div class="mark">
+    <span>eva</span>
+    <span class="sub">keys</span>
+    <span class="spacer"></span>
+    <span class="sub" id="store"></span>
+  </div>
 
-  <h1 style="margin-top:3rem">Models</h1>
-  <p class="note">Which model answers, per role. Takes effect on the next message; eva.config.ts stays the default and comes back if the choice is cleared.</p>
-  <form id="roles" class="roles">
-    <label>chat <select name="chat"></select></label>
-    <label>worker <select name="worker"></select></label>
-    <button type="submit">Apply</button>
-  </form>
-  <div id="role-status"></div>
-</main>
+  <section>
+    <div class="title">names</div>
+    <p class="note">Write-only. A value goes into the OS keyring and never comes back to this page. The name is what <code>eva.config.ts</code> refers to, as <code>env:NAME</code>.</p>
+    <div class="rows" id="rows"></div>
+    <form id="form">
+      <input name="name" placeholder="NAME" autocomplete="off" spellcheck="false" required aria-label="secret name">
+      <input name="value" type="password" placeholder="value" autocomplete="off" required aria-label="secret value">
+      <button type="submit" class="primary">set</button>
+    </form>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section>
+    <div class="title">models</div>
+    <p class="note">Which model answers, per role. It takes effect on the next message: <code>eva.config.ts</code> stays the default and comes back when the choice is cleared.</p>
+    <form id="roles">
+      <label class="field">chat<select name="chat"></select></label>
+      <label class="field">worker<select name="worker"></select></label>
+      <button type="submit" class="primary">apply</button>
+    </form>
+    <p class="problem" id="problem-chat" hidden></p>
+    <p class="problem" id="problem-worker" hidden></p>
+    <div id="role-status" class="status"></div>
+  </section>
+</div>
 <script src="/app.js"></script>
 </body>
 </html>`;
 
 const APP = `const token = location.hash.slice(1);
 const headers = () => ({ 'x-eva-session': token, 'content-type': 'application/json' });
-const status = (text) => { document.getElementById('status').textContent = text; };
+const status = (text, bad) => {
+  const node = document.getElementById('status');
+  node.textContent = text;
+  node.className = bad ? 'status bad' : 'status';
+};
 
 async function load() {
   const response = await fetch('/api/secrets', { headers: { 'x-eva-session': token } });
-  if (!response.ok) { status('this page needs the link printed by "eva ui"'); return; }
+  if (!response.ok) { status('this page needs the link printed by "eva ui"', true); return; }
   const data = await response.json();
+  document.getElementById('store').textContent = data.store;
   const rows = document.getElementById('rows');
   rows.textContent = '';
+  if (!data.secrets.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'no names yet';
+    rows.appendChild(empty);
+  }
   for (const secret of data.secrets) {
-    const tr = document.createElement('tr');
-    const name = document.createElement('td');
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.className = 'name';
     name.textContent = secret.name;
-    const state = document.createElement('td');
+    const state = document.createElement('span');
     state.textContent = secret.set ? 'set' : 'missing';
-    state.className = secret.set ? 'set' : 'missing';
-    const actions = document.createElement('td');
+    state.className = 'state ' + (secret.set ? 'set' : 'missing');
+    const actions = document.createElement('span');
+    actions.className = 'actions';
     if (secret.set) {
       const remove = document.createElement('button');
-      remove.textContent = 'Remove';
-      remove.className = 'plain';
+      remove.type = 'button';
+      remove.textContent = 'remove';
+      remove.className = 'small';
       remove.onclick = async () => {
         await fetch('/api/secrets/delete', { method: 'POST', headers: headers(), body: JSON.stringify({ name: secret.name }) });
         load();
       };
       actions.appendChild(remove);
     }
-    tr.append(name, state, actions);
-    rows.appendChild(tr);
+    row.append(name, state, actions);
+    rows.appendChild(row);
   }
 }
 
@@ -149,9 +213,16 @@ document.getElementById('form').addEventListener('submit', async (event) => {
     headers: headers(),
     body: JSON.stringify({ name, value }),
   });
-  status(response.ok ? 'saved ' + name : 'refused: ' + ((await response.json()).error || response.status));
+  if (response.ok) status('saved ' + name);
+  else status('refused: ' + ((await response.json()).error || response.status), true);
   load();
 });
+
+function problem(role, text) {
+  const node = document.getElementById('problem-' + role);
+  node.hidden = !text;
+  node.textContent = text || '';
+}
 
 async function loadRoles() {
   const response = await fetch('/api/roles', { headers: { 'x-eva-session': token } });
@@ -176,35 +247,39 @@ async function loadRoles() {
     }
     if (!usable.length) {
       const none = document.createElement('option');
-      none.textContent = 'no provider with a key and a declared model';
+      none.textContent = 'no provider ready';
       select.append(none);
     }
+    problem(role, data.problem ? data.problem[role] : null);
   }
-  const status = document.getElementById('role-status');
-  status.textContent = data.error
+  const line = document.getElementById('role-status');
+  line.className = data.error ? 'status bad' : 'status';
+  line.textContent = data.error
     ? data.error
-    : 'chat ' + (data.active.chat || '-') + ' · worker ' + (data.active.worker || '-') + ' · override ' + data.overridePath;
+    : 'chat ' + (data.active.chat || 'no model') + ' · worker ' + (data.active.worker || 'no model') + ' · ' + data.overridePath;
 }
 
 document.getElementById('roles').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const status = document.getElementById('role-status');
+  const line = document.getElementById('role-status');
   for (const role of ['chat', 'worker']) {
     const value = document.querySelector('select[name=' + role + ']').value;
     if (!value) continue;
-    const [provider, model] = value.split('|');
+    const parts = value.split('|');
     const response = await fetch('/api/roles', {
       method: 'POST',
       headers: headers(),
-      body: JSON.stringify({ role, provider, model }),
+      body: JSON.stringify({ role, provider: parts[0], model: parts[1] }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      status.textContent = role + ': ' + (data.error || response.status);
+      line.className = 'status bad';
+      line.textContent = role + ': ' + (data.error || response.status);
       return;
     }
   }
-  status.textContent = 'applied';
+  line.className = 'status';
+  line.textContent = 'applied';
   await loadRoles();
 });
 
@@ -221,6 +296,10 @@ function json(body: unknown, status = 200): Response {
 
 export function startUi(options: UiOptions): UiHandle {
   const token = options.token ?? randomBytes(24).toString("base64url");
+  const uiDir = options.uiDir ?? new URL("../../ui/", import.meta.url).pathname;
+  // The dashboard uses the page's component stylesheet, so it needs the build
+  // too. Same rule as the page: build it if it is missing or stale.
+  const bundle = ensureBundle(uiDir);
   let port = options.port ?? 7788;
   const expected = options.expected ?? [];
 
@@ -231,12 +310,24 @@ export function startUi(options: UiOptions): UiHandle {
 
     // Loopback is not enough: any page in the browser can POST to it.
     if (request.method !== "GET" && request.method !== "POST") return json({ error: "method" }, 405);
-    if (url.pathname === "/" || url.pathname === "/app.js") {
+    if (url.pathname === "/" || url.pathname === "/app.js" || url.pathname === "/thread.css") {
       if (request.method !== "GET") return json({ error: "method" }, 405);
-      const body = url.pathname === "/" ? PAGE : APP;
+      // One stylesheet for both surfaces: the dashboard gets the page's component
+      // utilities and its one scrollbar definition, not a copy of them.
+      const body =
+        url.pathname === "/"
+          ? PAGE
+          : url.pathname === "/app.js"
+            ? APP
+            : readFileSync(`${uiDir}dist/thread.css`, "utf8");
       return new Response(body, {
         headers: {
-          "content-type": url.pathname === "/" ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8",
+          "content-type":
+            url.pathname === "/"
+              ? "text/html; charset=utf-8"
+              : url.pathname === "/thread.css"
+                ? "text/css; charset=utf-8"
+                : "text/javascript; charset=utf-8",
           "cache-control": "no-store",
           "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
           "x-frame-options": "DENY",
@@ -266,6 +357,11 @@ export function startUi(options: UiOptions): UiHandle {
         override: runtime.override,
         ...(runtime.error ? { error: runtime.error } : {}),
         active: Object.fromEntries(ROLE_NAMES.map((role) => [role, runtime.config.roles[role]?.model ?? null])),
+        // The same sentence the page's rail shows, so the dashboard and the page
+        // cannot disagree about why a role is empty.
+        problem: Object.fromEntries(
+          ROLE_NAMES.map((role) => [role, modelProblem(options.config, role, options.store)]),
+        ),
         providers: Object.entries(options.config.providers).map(([name, entry]) => {
           const kind = entry.kind ?? name;
           const secretName = entry.apiKey ? entry.apiKey.slice(entry.apiKey.indexOf(":") + 1) : null;

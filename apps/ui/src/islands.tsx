@@ -8,5 +8,6 @@
  */
 import "./bundle-guard";
 import "./thread";
+import "./rail";
 import "./dialog-island";
 import "./controls";

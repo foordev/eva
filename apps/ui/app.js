@@ -48,6 +48,8 @@
   const thread = document.getElementById("thread");
   const stopButton = document.getElementById("stop");
   const chatsBox = document.getElementById("chats");
+  /** The last list the runner sent, so a delete can name the chat it removes. */
+  let currentChats = [];
 
   let seq = 0;
   let state = "offline";
@@ -193,70 +195,64 @@
     }, 500);
   }
 
+  /**
+   * The rail is an island now: this only says which chats exist and which one is
+   * open. Opening and deleting stay here, because they need the session token and
+   * the dialog.
+   */
   function renderChats(chats) {
-    chatsBox.replaceChildren();
-    for (const chat of chats || []) {
-      const box = document.createElement("div");
-      box.className = "card chat";
-      const title = document.createElement("div");
-      title.className = "card-title";
-      title.textContent = (chat.title || "untitled").slice(0, 60);
-      const when = document.createElement("div");
-      when.className = "card-when";
-      const stamp = chat.last_message_at || chat.created_at;
-      when.textContent = `${chat.messages} message${chat.messages === 1 ? "" : "s"} · ${stamp ? new Date(stamp).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}`;
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "remove";
-      remove.title = "delete this chat";
-      remove.setAttribute("aria-label", `delete ${title.textContent}`);
-      remove.textContent = "×";
-      remove.addEventListener("click", async () => {
-        const yes = await showDialog({
-          kind: "delete",
-          title: "Delete this chat?",
-          text: `${title.textContent}\n\nThe messages and the runs in it go. What eva learned as facts stays.`,
-          confirm: true,
-          confirmLabel: "delete",
-        });
-        if (!yes) return;
-        await fetch("/api/conversations/delete", {
-          method: "POST",
-          headers: { "x-eva-session": token, "content-type": "application/json" },
-          body: JSON.stringify({ id: chat.id }),
-        }).catch(() => null);
+    currentChats = chats || [];
+    const rail = window.evaRail;
+    if (!rail) return;
+    rail.setChats(
+      (chats || []).map((chat) => {
+        const stamp = chat.last_message_at || chat.created_at;
+        return {
+          id: chat.id,
+          title: (chat.title || "untitled").slice(0, 60),
+          when: `${chat.messages} message${chat.messages === 1 ? "" : "s"} · ${
+            stamp
+              ? new Date(stamp).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+              : ""
+          }`,
+        };
+      }),
+      openChatId,
+    );
+  }
+
+  async function openChat(id) {
+    if (id === openChatId) return;
+    const response = await fetch("/api/conversations/open", {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => null);
+    if (response && response.status === 409) {
+      await showDialog({
+        kind: "busy",
+        title: "A run is going",
+        text: "This chat cannot be opened while a run is writing into another one. Stop the run, then open it.",
       });
-      box.classList.toggle("active", chat.id === openChatId);
-      box.tabIndex = 0;
-      box.setAttribute("role", "button");
-      box.setAttribute("aria-label", `open ${title.textContent}`);
-      const open = async () => {
-        if (chat.id === openChatId) return;
-        const response = await fetch("/api/conversations/open", {
-          method: "POST",
-          headers: { "x-eva-session": token, "content-type": "application/json" },
-          body: JSON.stringify({ id: chat.id }),
-        }).catch(() => null);
-        if (response && response.status === 409) {
-          await showDialog({
-            kind: "busy",
-            title: "A run is going",
-            text: "This chat cannot be opened while a run is writing into another one. Stop the run, then open it.",
-          });
-        }
-      };
-      box.addEventListener("click", open);
-      box.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          void open();
-        }
-      });
-      // The delete button sits inside the card, so it must not also open it.
-      remove.addEventListener("click", (event) => event.stopPropagation());
-      box.append(remove, title, when);
-      chatsBox.append(box);
     }
+  }
+
+  async function deleteChat(id) {
+    const chat = chatsBox ? currentChats.find((entry) => entry.id === id) : null;
+    const title = (chat && chat.title) || "this chat";
+    const yes = await showDialog({
+      kind: "delete",
+      title: "Delete this chat?",
+      text: `${title}\n\nThe messages and the runs in it go. What eva learned as facts stays.`,
+      confirm: true,
+      confirmLabel: "delete",
+    });
+    if (!yes) return;
+    await fetch("/api/conversations/delete", {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    }).catch(() => null);
   }
 
   function handle(event) {
@@ -557,6 +553,10 @@
   });
 
   applyState("offline");
+  // The rail hands back an id; the page does the work.
+  window.evaRail?.onOpen((id) => void openChat(id));
+  window.evaRail?.onDelete((id) => void deleteChat(id));
+
   connect();
 
   // Telemetry that the runner does not need to stream: the clock, and the fact

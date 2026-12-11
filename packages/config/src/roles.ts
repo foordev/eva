@@ -86,9 +86,31 @@ export function writeRoleOverride(path: string, override: RoleOverride): void {
   renameSync(temporary, path);
 }
 
+/**
+ * The built-in providers that need no config entry. `stub` is the one that
+ * matters: it is a real model with a fixed script, and it is what every role
+ * starts on, so a config that names `stub/echo` and declares no `stub` provider
+ * is correct, not broken. Reading it as missing is how the dashboard ended up
+ * warning about a healthy default.
+ */
+const BUILT_IN_DEFAULTS: Record<string, { modelId?: string; models: string[] }> = {
+  stub: { modelId: "echo", models: ["echo"] },
+};
+
+/** A provider's entry, including the built-in defaults the config omits. */
+export function providerEntry(
+  config: EvaConfig,
+  provider: string,
+): EvaConfig["providers"][string] | undefined {
+  const entry = config.providers[provider];
+  if (entry) return entry;
+  const builtIn = BUILT_IN_DEFAULTS[provider];
+  return builtIn ? { kind: provider === "stub" ? "stub" : "openai-compatible", models: builtIn.models, ...(builtIn.modelId ? { modelId: builtIn.modelId } : {}) } : undefined;
+}
+
 /** Every model id a provider declares, its default first. */
 export function declaredModels(config: EvaConfig, provider: string): string[] {
-  const entry = config.providers[provider];
+  const entry = providerEntry(config, provider);
   if (!entry) return [];
   const all = [...(entry.modelId ? [entry.modelId] : []), ...entry.models];
   return [...new Set(all)];
@@ -107,7 +129,7 @@ export function checkRoleChoice(
 ): ChoiceCheck {
   const provider = (choice.provider ?? "").trim();
   if (!provider) return { ok: false, reason: "no provider was chosen" };
-  const entry = config.providers[provider];
+  const entry = providerEntry(config, provider);
   if (!entry) {
     return { ok: false, reason: `there is no provider named "${provider}" in this config` };
   }

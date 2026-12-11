@@ -121,57 +121,11 @@ html, body {
 .rail-note { font: 400 11px/1.5 var(--sans); color: var(--dimmer); margin: 0; }
 .rail-note .mono { color: var(--dim); }
 
-.card {
-  border: 1px solid var(--hair-2);
-  padding: 9px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.022), rgba(255,255,255,0.004));
-}
-
-.card-row { display: flex; align-items: center; gap: 7px; }
-.card-name { font: 500 11px/1.2 var(--mono); color: var(--ink); }
-.card-meta { font: 400 10px/1.3 var(--mono); color: var(--dimmer); }
 .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dimmer); flex: 0 0 auto; }
 .dot.ok { background: var(--cyan); }
 .dot.error { background: var(--red); }
 .dot.running { background: var(--violet); }
 
-/* the card that needs a decision: the only amber on the page */
-.card.ask { border-color: rgba(255, 182, 72, 0.42); background: linear-gradient(180deg, rgba(255,182,72,0.09), rgba(255,182,72,0.02)); }
-.card.ask .card-name { color: var(--amber); }
-.card-why { font: 400 11.5px/1.45 var(--sans); color: #d9dcec; }
-.card-input {
-  font: 400 11.5px/1.5 var(--mono);
-  color: #cfd4ea;
-  background: rgba(0,0,0,0.42);
-  border-left: 2px solid rgba(255,182,72,0.5);
-  padding: 6px 8px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 7.5em;
-  overflow: auto;
-}
-.card-actions { display: flex; gap: 6px; margin-top: 2px; }
-.card-actions button {
-  flex: 1 1 0;
-  font: 500 10px/1 var(--sans);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  padding: 8px 6px;
-  background: transparent;
-  color: var(--dim);
-  border: 1px solid var(--hair);
-  cursor: pointer;
-}
-.card-actions button.allow { color: #ffe2b8; border-color: rgba(255,182,72,0.5); }
-.card-actions button:hover { background: rgba(255,255,255,0.05); }
-.card-actions button:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
-/* The chat you are reading, marked in the rail. */
-.card.chat { cursor: pointer; }
-.card.chat:hover, .card.chat:focus-visible { border-color: rgba(255, 255, 255, 0.14); }
-.card.chat.active { border-color: rgba(139, 123, 255, 0.45); background: rgba(139, 123, 255, 0.06); }
 
 /* The transcript owns the space that is left, scrolls inside it, and never
    reaches under the composer. Flex with min-height: 0 is what makes that true;
@@ -188,37 +142,6 @@ html, body {
 .presence.compact #orb { width: min(17vh, 168px); height: min(17vh, 168px); opacity: 0.8; transition: width 240ms ease, height 240ms ease, opacity 240ms ease; }
 .presence.compact .state-note { display: none; }
 
-/* One scrollbar on this page: thin, violet, no track. Chrome and Firefox both
-   read the standard pair, so the chats rail, the transcript and a card's JSON
-   cannot end up disagreeing about what a scrollbar looks like. */
-.cards,
-.card-input,
-[data-slot="message-scroller-viewport"] {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(139, 123, 255, 0.35) transparent;
-}
-.cards::-webkit-scrollbar,
-.card-input::-webkit-scrollbar,
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.cards::-webkit-scrollbar-track,
-.card-input::-webkit-scrollbar-track,
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-track {
-  background: transparent;
-}
-.cards::-webkit-scrollbar-thumb,
-.card-input::-webkit-scrollbar-thumb,
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb {
-  background: rgba(139, 123, 255, 0.3);
-  border-radius: 3px;
-}
-.cards::-webkit-scrollbar-thumb:hover,
-.card-input::-webkit-scrollbar-thumb:hover,
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 123, 255, 0.5);
-}
 
 /* The transcript is the shadcn Message Scroller (apps/ui/src/thread.tsx). This
    element is only the slot it mounts into: it owns the space that is left and
@@ -317,25 +240,6 @@ body[data-state="offline"] { filter: saturate(0.35) brightness(0.82); }
   .frame { grid-template-columns: 250px minmax(0, 1fr); }
   .rail.right { display: none; }
 }
-
-/* a chat in the rail: title, when, and a delete that asks first */
-.card.chat { position: relative; cursor: default; }
-.card.chat .card-title { font: 400 12px/1.35 var(--sans); color: #cdd2e6; }
-.card.chat .card-when { font: 400 10px/1.2 var(--mono); color: var(--dimmer); }
-.card.chat button.remove {
-  position: absolute;
-  top: 6px; right: 6px;
-  width: 18px; height: 18px;
-  display: grid; place-items: center;
-  background: transparent; border: 1px solid transparent;
-  color: var(--dimmer);
-  font: 400 13px/1 var(--sans);
-  cursor: pointer;
-  opacity: 0.45;
-  transition: opacity 120ms ease;
-}
-.card.chat:hover button.remove, .card.chat:focus-within button.remove { opacity: 1; }
-.card.chat button.remove:hover { color: var(--red); border-color: rgba(255,93,93,0.4); }
 
 /* the dialog: the same shape as the rest of the page, not a browser alert */
 /* The dialog is shadcn's Dialog, mounted by src/dialog-island.tsx. Its panel,
