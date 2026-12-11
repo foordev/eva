@@ -8,10 +8,26 @@
  * token in a header, and a JSON content type.
  */
 import { randomBytes } from "node:crypto";
+import {
+  ROLE_NAMES,
+  checkRoleChoice,
+  declaredModels,
+  readRoleOverride,
+  roleOverridePath,
+  runtimeConfig,
+  writeRoleOverride,
+  type EvaConfig,
+  type RoleName,
+  type RoleOverride,
+} from "@eva/config";
 import { SECRET_NAME, SecretError, type SecretStore } from "@eva/secrets";
 
 export type UiOptions = {
   store: SecretStore;
+  /** The config, so the switcher can list what each provider declares. */
+  config: EvaConfig;
+  /** Called for every role change, so the runner can put it in the audit log. */
+  onRoleChange?: (change: { role: RoleName; model: string; by: string }) => void;
   /** Names worth showing even when unset, from the config. */
   expected?: string[];
   port?: number;
@@ -44,6 +60,9 @@ const PAGE = `<!doctype html>
   .set { color: #4ade80; }
   .missing { color: #fbbf24; }
   form { display: flex; gap: .5rem; flex-wrap: wrap; }
+  form.roles { align-items: end; }
+  form.roles label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: #98a2b3; }
+  select { background: #12161c; border: 1px solid #242b35; color: #e8ecf1; padding: .45rem .5rem; border-radius: 6px; font: inherit; min-width: 16rem; }
   input { background: #12161c; border: 1px solid #242b35; color: inherit; padding: .5rem .6rem; border-radius: 6px; font: inherit; }
   input[name=name] { width: 12rem; }
   input[name=value] { flex: 1 1 14rem; }
@@ -66,6 +85,15 @@ const PAGE = `<!doctype html>
     <button type="submit">Set</button>
   </form>
   <div id="status"></div>
+
+  <h1 style="margin-top:3rem">Models</h1>
+  <p class="note">Which model answers, per role. Takes effect on the next message; eva.config.ts stays the default and comes back if the choice is cleared.</p>
+  <form id="roles" class="roles">
+    <label>chat <select name="chat"></select></label>
+    <label>worker <select name="worker"></select></label>
+    <button type="submit">Apply</button>
+  </form>
+  <div id="role-status"></div>
 </main>
 <script src="/app.js"></script>
 </body>
@@ -119,6 +147,62 @@ document.getElementById('form').addEventListener('submit', async (event) => {
   load();
 });
 
+async function loadRoles() {
+  const response = await fetch('/api/roles', { headers: { 'x-eva-session': token } });
+  if (!response.ok) return;
+  const data = await response.json();
+  const usable = (data.providers || []).filter((p) => p.keySet && p.models.length > 0);
+  for (const role of ['chat', 'worker']) {
+    const select = document.querySelector('select[name=' + role + ']');
+    select.replaceChildren();
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = data.active[role] ? 'current: ' + data.active[role] : 'config default';
+    select.append(blank);
+    for (const provider of usable) {
+      for (const model of provider.models) {
+        const option = document.createElement('option');
+        option.value = provider.name + '|' + model;
+        option.textContent = provider.name + '/' + model;
+        if (data.active[role] === provider.name + '/' + model) option.selected = true;
+        select.append(option);
+      }
+    }
+    if (!usable.length) {
+      const none = document.createElement('option');
+      none.textContent = 'no provider with a key and a declared model';
+      select.append(none);
+    }
+  }
+  const status = document.getElementById('role-status');
+  status.textContent = data.error
+    ? data.error
+    : 'chat ' + (data.active.chat || '-') + ' · worker ' + (data.active.worker || '-') + ' · override ' + data.overridePath;
+}
+
+document.getElementById('roles').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = document.getElementById('role-status');
+  for (const role of ['chat', 'worker']) {
+    const value = document.querySelector('select[name=' + role + ']').value;
+    if (!value) continue;
+    const [provider, model] = value.split('|');
+    const response = await fetch('/api/roles', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ role, provider, model }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      status.textContent = role + ': ' + (data.error || response.status);
+      return;
+    }
+  }
+  status.textContent = 'applied';
+  await loadRoles();
+});
+
+loadRoles();
 load();
 `;
 
@@ -167,6 +251,62 @@ export function startUi(options: UiOptions): UiHandle {
       if (!type.toLowerCase().startsWith("application/json")) return json({}, 403);
     } else if (request.headers.get("x-eva-session") !== token) {
       return json({}, 403);
+    }
+
+    if (url.pathname === "/api/roles" && request.method === "GET") {
+      const runtime = runtimeConfig(options.config, options.store);
+      return json({
+        overridePath: roleOverridePath(options.config),
+        override: runtime.override,
+        ...(runtime.error ? { error: runtime.error } : {}),
+        active: Object.fromEntries(ROLE_NAMES.map((role) => [role, runtime.config.roles[role]?.model ?? null])),
+        providers: Object.entries(options.config.providers).map(([name, entry]) => {
+          const kind = entry.kind ?? name;
+          const secretName = entry.apiKey ? entry.apiKey.slice(entry.apiKey.indexOf(":") + 1) : null;
+          const keySet =
+            kind === "stub" ||
+            !secretName ||
+            Boolean(process.env[secretName]) ||
+            options.store.has(secretName);
+          return { name, kind, models: declaredModels(options.config, name), keySet };
+        }),
+      });
+    }
+
+    if (url.pathname === "/api/roles" && request.method === "POST") {
+      const body = (await request.json().catch(() => null)) as
+        | { role?: unknown; provider?: unknown; model?: unknown }
+        | null;
+      const role = typeof body?.role === "string" ? body.role.trim() : "";
+      if (!ROLE_NAMES.includes(role as RoleName)) {
+        return json({ error: `role must be one of ${ROLE_NAMES.join(", ")}` }, 400);
+      }
+      // A refusal, not a silent fallback: this is the failure that costs an hour.
+      const check = checkRoleChoice(
+        options.config,
+        {
+          provider: typeof body?.provider === "string" ? body.provider : "",
+          model: typeof body?.model === "string" ? body.model : "",
+        },
+        options.store,
+      );
+      if (!check.ok) return json({ error: check.reason }, 400);
+
+      const path = roleOverridePath(options.config);
+      const current = readRoleOverride(path).override;
+      const next: RoleOverride = {
+        ...current,
+        [role as RoleName]: check.ref,
+        updatedAt: new Date().toISOString(),
+        by: "ui:keyboard",
+      };
+      try {
+        writeRoleOverride(path, next);
+      } catch (error: unknown) {
+        return json({ error: `could not write ${path}: ${(error as Error).message}` }, 500);
+      }
+      options.onRoleChange?.({ role: role as RoleName, model: check.ref, by: "ui:keyboard" });
+      return json({ role, model: check.ref, active: runtimeConfig(options.config, options.store).config.roles });
     }
 
     if (url.pathname === "/api/secrets" && request.method === "GET") {

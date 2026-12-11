@@ -100,6 +100,19 @@ Three properties make this one code path rather than a growing list:
 
 A role is written `provider/model-id`, and only the **first** slash separates the two, so a provider whose model ids are namespaced (`empero/otter-alpha`) needs no renaming: `empero/empero/otter-alpha` resolves to provider `empero` and model `empero/otter-alpha`. The tidier form is to put the id in the provider block as `modelId` and name the provider alone in the role. The one thing to know is that `subagents.prices` is keyed by whatever the role actually says, so the two forms have different price keys.
 
+### Changing the model without a restart
+
+`eva.config.ts` is read once, at startup, and it stays the default. A model chosen in the dashboard goes into a small file beside the database (`~/.eva/roles.json`) that every run reads, so a switch takes effect on the next message. Deleting the file puts the config back in charge.
+
+Four rules keep that from becoming a silent fallback:
+
+- **The list is declared, not guessed.** A provider entry carries `models` (and `modelId` as its default), and the dashboard offers exactly those. A model a provider does not declare is refused with the list of what it does declare.
+- **An unknown or empty provider is refused**, and so is a provider whose key reference resolves to nothing. A local endpoint with no key reference is fine, because it has nothing to resolve.
+- **An override that no longer validates is ignored with the reason kept**, never applied half-way: delete a key and the config default answers again, and `eva status` says why the choice was dropped.
+- **Every change is a row** in the same log as a key change: `role:chat`, the model, the surface, and the person, and never a value.
+
+The point is that the runner and everything that displays it read the same function, so `eva status` and the page's telemetry cannot disagree about which model is answering.
+
 ### Tool names are translated at the provider boundary
 
 Our tools are named with dots: `fs.read`, `agent.spawn`, `memory.remember`. That is the name in the tier table, the audit row and this document, and it stays that way, because a name is the only handle a reviewer has on what a row means.

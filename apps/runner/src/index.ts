@@ -18,7 +18,17 @@
  */
 import { mkdirSync } from "node:fs";
 import { createInterface, type Interface } from "node:readline/promises";
-import { ConfigError, describeProviders, egressHosts, expandHome, loadConfig, type EvaConfig } from "@eva/config";
+import {
+  ConfigError,
+  activeModel,
+  describeProviders,
+  egressHosts,
+  expandHome,
+  loadConfig,
+  roleOverridePath,
+  runtimeConfig,
+  type EvaConfig,
+} from "@eva/config";
 import {
   ask,
   createSpawnHandler,
@@ -310,10 +320,23 @@ async function main(): Promise<number> {
       .map((ref) => ref.slice(ref.indexOf(":") + 1));
     const ui = startUi({
       store,
+      config,
       expected,
       port,
       onWrite: (change) => {
         recordSecretChange(db, { name: change.name, action: change.action, surface: "ui" });
+      },
+      // A role change goes in the same log as a key change: who, what, when and
+      // from where, and never a value.
+      onRoleChange: (change) => {
+        recordSecretChange(db, {
+          name: `role:${change.role}`,
+          action: "set",
+          surface: "ui",
+          tier: "config",
+          rule: `model=${change.model}`,
+          approvedBy: change.by,
+        });
       },
     });
     console.log(`dashboard  ${ui.url}`);
@@ -377,7 +400,16 @@ async function main(): Promise<number> {
     console.log(`workspace  ${workspaceRoot}`);
     console.log(`database   ${expandHome(config.database)}`);
     console.log(`roles      ${Object.keys(config.roles).join(", ")}`);
-    console.log(`chat model ${config.roles.chat?.model ?? "(missing)"} fallback: ${config.roles.chat?.fallback.join(", ") || "none"}`);
+    const runtime = runtimeConfig(config, store);
+    const overridden = Object.keys(runtime.override).filter((key) => key !== "updatedAt" && key !== "by");
+    console.log(
+      `chat model ${activeModel(config, "chat", store)} fallback: ${runtime.config.roles.chat?.fallback.join(", ") || "none"}`,
+    );
+    console.log(`worker     ${activeModel(config, "worker", store)}`);
+    console.log(
+      `override   ${overridden.length > 0 ? `${overridden.join(", ")} from ${roleOverridePath(config)}` : `none (${roleOverridePath(config)})`}`,
+    );
+    if (runtime.error) console.log(`override!  ${runtime.error}`);
     console.log(`approvals  medium at keyboard: ${policy.mediumAtKeyboard}`);
     console.log(`shell      ${config.shell.allowlist.join(" ")}`);
     console.log(`secrets    ${store.where()}`);

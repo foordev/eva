@@ -47,6 +47,12 @@ export const ProviderSchema = z.object({
   headers: z.record(z.string(), z.string()).optional(),
   /** Default model id, so a role can name the provider alone: `model: "ollama"`. */
   modelId: z.string().min(1).optional(),
+  /**
+   * Every model this provider may be asked for. The switcher lists exactly these
+   * and refuses anything else, so a typo in a model id is a refusal at the
+   * dashboard rather than a failed run later.
+   */
+  models: z.array(z.string().min(1)).default([]),
 });
 export type ProviderConfig = z.infer<typeof ProviderSchema>;
 
@@ -153,6 +159,13 @@ export const ConfigSchema = z.object({
         })
         .prefault({}),
     })
+    .prefault({}),
+  /**
+   * Where the runner keeps the choices that change without a restart. The config
+   * file is the default and the fallback; this file is read per run.
+   */
+  overrides: z
+    .object({ roles: z.string().default("~/.eva/roles.json") })
     .prefault({}),
   /** The clock: how often the runner checks for due wakes, and how late is late. */
   wakes: z
@@ -395,3 +408,19 @@ export function roleChain(config: EvaConfig, role: string): string[] {
   }
   return [entry.model, ...entry.fallback];
 }
+
+export {
+  ROLE_NAMES,
+  activeModel,
+  checkRoleChoice,
+  declaredModels,
+  readRoleOverride,
+  roleOverridePath,
+  runtimeConfig,
+  writeRoleOverride,
+  type ChoiceCheck,
+  type OverrideRead,
+  type RoleName,
+  type RoleOverride,
+  type RuntimeConfig,
+} from "./roles";

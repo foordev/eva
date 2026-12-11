@@ -100,6 +100,8 @@ The model ids that exist today, checked on the providers' own pages on 11 Decemb
 
 `bun run apps/runner/src/index.ts status` should now say `key set (keyring)` or `key set (file)` for that provider, and `egress` should list the host it may reach.
 
+**Switching models later, without a restart.** With `eva ui` open, the Models section lists every provider that has a key and the models it declares, one choice for the chat role and one for the worker. Applying one writes `~/.eva/roles.json` and the next message uses it; `eva.config.ts` stays the default, and clearing the choice goes back to it. A model the provider does not declare is refused there rather than failing later.
+
 ## 6. What does not work without a key
 
 - Any real answer. `eva chat` and the page work, but the model is the stub: it lists files when you say "list files" and otherwise repeats what it heard. That is enough to see the interface, the approval cards and the audit trail, and not enough to judge the answers.

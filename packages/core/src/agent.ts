@@ -9,7 +9,7 @@
  * the audit trail cannot drift apart because there is only one of each.
  */
 import { isStepCount, streamText } from "ai";
-import { createRedactor, roleChain, type EvaConfig } from "@eva/config";
+import { createRedactor, roleChain, runtimeConfig, type EvaConfig } from "@eva/config";
 import {
   createConversation,
   finishRun,
@@ -138,7 +138,10 @@ const usageCount = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
 
 export async function ask(options: AskOptions, prompt: string): Promise<AskResult> {
-  const { config, db } = options;
+  const { db } = options;
+  // The config file is the default; a role chosen in the dashboard is read here,
+  // per run, so a switch takes effect on the next message rather than on restart.
+  const { config } = runtimeConfig(options.config, options.secrets);
   const conversationId =
     options.conversationId ??
     createConversation(db, options.channel ?? options.policy.channel, prompt.slice(0, 60));

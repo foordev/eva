@@ -15,7 +15,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } from "@eva/core";
-import { expandHome, type EvaConfig } from "@eva/config";
+import { activeModel, expandHome, type EvaConfig } from "@eva/config";
 import {
   countFacts,
   pendingWakes,
@@ -151,7 +151,9 @@ export function startPage(options: PageOptions): PageHandle {
 
   const meta = () => ({
     voice: voice.available,
-    model: options.config.roles.chat?.model ?? "no model",
+    // The model actually in force, override included, so the page and the
+    // terminal cannot disagree about which one is answering.
+    model: activeModel(options.config, "chat", options.store),
     facts: countFacts(options.db),
     wakes: pendingWakes(options.db).length,
     workspace: expandHome(options.config.workspaceRoot),

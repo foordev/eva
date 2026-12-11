@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { ConfigSchema } from "@eva/config";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ConfigSchema, writeRoleOverride } from "@eva/config";
 import { openDatabase } from "@eva/memory";
 import type { PolicyContext } from "@eva/tools";
 import { startPage, type PageHandle } from "../src/page";
@@ -194,5 +197,26 @@ describe("voice on the local page", () => {
     });
     expect(response.status).toBe(502);
     expect(handle.state()).toBe("error");
+  });
+});
+
+describe("the page's telemetry", () => {
+  test("shows the model actually in force, override included, so it cannot disagree with the runner", async () => {
+    const rolesPath = join(mkdtempSync(join(tmpdir(), "eva-page-roles-")), "roles.json");
+    const withRoles = ConfigSchema.parse({
+      roles: { chat: { model: "stub/echo" }, worker: { model: "stub/echo" } },
+      workspaceRoot: "/tmp/eva-page-ws",
+      overrides: { roles: rolesPath },
+      providers: { stub: { kind: "stub", models: ["echo", "second"] } },
+    });
+    page = startPage({ config: withRoles, db: openDatabase(":memory:"), policy, port: 0 });
+    const handle = page;
+
+    const before = (await (await get(handle, "/api/state")).json()) as { model: string };
+    expect(before.model).toBe("stub/echo");
+
+    writeRoleOverride(rolesPath, { chat: "stub/second" });
+    const after = (await (await get(handle, "/api/state")).json()) as { model: string };
+    expect(after.model).toBe("stub/second");
   });
 });

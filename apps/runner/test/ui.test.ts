@@ -6,14 +6,23 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ConfigSchema } from "@eva/config";
 import { FileSecretStore } from "@eva/secrets";
 import { startUi } from "../src/ui";
+
+const config = (overrides: Record<string, unknown> = {}) =>
+  ConfigSchema.parse({
+    roles: { chat: { model: "stub/echo" }, worker: { model: "stub/echo" } },
+    overrides: { roles: `${mkdtempSync(join(tmpdir(), "eva-roles-"))}/roles.json` },
+    ...overrides,
+  });
 
 function ui() {
   const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-")));
   const writes: Array<{ name: string; action: string; surface: string }> = [];
   const handle = startUi({
     store,
+    config: config(),
     expected: ["OPENAI_API_KEY"],
     port: 0,
     onWrite: (change) => writes.push(change),
@@ -105,6 +114,63 @@ describe("the dashboard", () => {
     expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
     expect(html).not.toContain("<script>");
     expect(html).toContain('src="/app.js"');
+    handle.stop();
+  });
+});
+
+describe("the model switcher", () => {
+  test("lists the providers and refuses a model the provider does not declare", async () => {
+    const rolesPath = `${mkdtempSync(join(tmpdir(), "eva-ui-roles-"))}/roles.json`;
+    const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-")));
+    store.set("EMPERO_API_KEY", "sk-test-value");
+    const changes: Array<{ role: string; model: string }> = [];
+    const handle = startUi({
+      store,
+      config: config({
+        overrides: { roles: rolesPath },
+        providers: {
+          empero: {
+            kind: "openai-compatible",
+            apiKey: "env:EMPERO_API_KEY",
+            baseURL: "https://api.empero.org/v1",
+            modelId: "empero/otter-alpha",
+            models: ["empero/otter-alpha"],
+          },
+        },
+      }),
+      port: 0,
+      onRoleChange: (change) => changes.push({ role: change.role, model: change.model }),
+    });
+    const origin = `http://127.0.0.1:${handle.port}`;
+    const list = await fetch(`${origin}/api/roles`, { headers: { "x-eva-session": handle.token } });
+    const data = (await list.json()) as {
+      providers: Array<{ name: string; kind: string; models: string[]; keySet: boolean }>;
+      active: Record<string, string | null>;
+    };
+    expect(data.providers.find((p) => p.name === "empero")).toEqual({
+      name: "empero",
+      kind: "openai-compatible",
+      models: ["empero/otter-alpha"],
+      keySet: true,
+    });
+
+    // A model that was never declared is refused with the list, and nothing is written.
+    const refused = await fetch(`${origin}/api/roles`, {
+      method: "POST",
+      headers: jsonHeaders(handle.token, origin),
+      body: JSON.stringify({ role: "chat", provider: "empero", model: "gpt-9" }),
+    });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("does not declare");
+
+    // A declared one is applied and reported.
+    const applied = await fetch(`${origin}/api/roles`, {
+      method: "POST",
+      headers: jsonHeaders(handle.token, origin),
+      body: JSON.stringify({ role: "chat", provider: "empero", model: "empero/otter-alpha" }),
+    });
+    expect(applied.status).toBe(200);
+    expect(changes).toEqual([{ role: "chat", model: "empero/empero/otter-alpha" }]);
     handle.stop();
   });
 });

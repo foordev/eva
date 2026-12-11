@@ -21,8 +21,18 @@ const config: EvaConfigInput = {
     // summary: { model: "anthropic/claude-haiku-5-5" },
   },
   providers: {
-    anthropic: { apiKey: "env:ANTHROPIC_API_KEY" },
-    openai: { apiKey: "env:OPENAI_API_KEY" },
+    // `models` is what the dashboard offers for that provider. The switcher
+    // refuses anything not listed here, so this is the list, not a suggestion.
+    anthropic: {
+      apiKey: "env:ANTHROPIC_API_KEY",
+      modelId: "claude-sonnet-5-5",
+      models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+    },
+    openai: {
+      apiKey: "env:OPENAI_API_KEY",
+      modelId: "gpt-6.2-sol",
+      models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"],
+    },
     // Anything without a package of its own is one openai-compatible block:
     // baseURL, an optional key reference, optional headers, optional default model.
     groq: {
@@ -40,6 +50,7 @@ const config: EvaConfigInput = {
       apiKey: "env:DEEPSEEK_API_KEY",
       baseURL: "https://api.deepseek.com",
       modelId: "deepseek-flash",
+      models: ["deepseek-flash", "deepseek-v4-pro"],
     },
     // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
     // A provider whose model ids contain a slash: put the id here and the role
