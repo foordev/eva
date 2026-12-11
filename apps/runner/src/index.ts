@@ -14,6 +14,8 @@
   eva secret rm NAME       delete one
   eva page                 the local page: the orb, the cards, the conversation, on 127.0.0.1
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
+  eva prove [provider]     one real call to the chat role, with tokens and cost, and the
+                           answer rendered by the page; run it after pasting a key
   eva secrets              who changed which secret, and from where                               what config and workspace it found
  */
 import { mkdirSync } from "node:fs";
@@ -54,6 +56,7 @@ import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
 import { startPage } from "./page";
 import { readProviderFile, mergeProviders } from "./providers";
 import { withDiscoveredModels } from "./discovery";
+import { runProve } from "./prove";
 import { startUi } from "./ui";
 
 /** The files the dashboard writes. Both sit next to roles.json. */
@@ -379,6 +382,17 @@ async function main(): Promise<number> {
       });
     });
     return 0;
+  }
+
+  if (command === "prove") {
+    // One command, no arguments: it proves the chat role, or the first provider
+    // that has a key, and says which before it calls anything.
+    const result = await runProve({
+      config,
+      store,
+      ...(rest[0] ? { provider: rest[0] } : {}),
+    });
+    return result.ok ? 0 : 2;
   }
 
   if (command === "tools") {

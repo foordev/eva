@@ -1,7 +1,7 @@
 :root { color-scheme: dark; }
 body {
   margin: 0;
-  background: #05060d;
+  background: #2C2C2C;
   color: #7d84a3;
   font: 500 10px/1 system-ui, sans-serif;
   letter-spacing: 0.24em;
@@ -19,5 +19,5 @@ figure {
 }
 canvas { width: 210px; height: 210px; display: block; }
 figcaption { color: #aeb4cf; }
-figure[data-state="waiting_approval"] figcaption { color: #ffb648; }
-figure[data-state="error"] figcaption { color: #ff5d5d; }
+figure[data-state="waiting_approval"] figcaption { color: #F0C48A; }
+figure[data-state="error"] figcaption { color: #F0A0A0; }

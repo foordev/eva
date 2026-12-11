@@ -38,7 +38,7 @@ function Rail() {
 
   if (chats.length === 0) {
     return (
-      <p className="m-0 px-0.5 font-mono text-[9px] uppercase tracking-[0.2em] text-[#3b4157]">
+      <p className="m-0 px-0.5 font-mono text-[9px] uppercase tracking-[0.2em] text-[#8E8288]">
         no chats yet
       </p>
     );
@@ -67,15 +67,17 @@ function Rail() {
             // under the cursor that just selected it.
             className={cn(
               "group cursor-pointer gap-1 rounded-none border-0 border-l-2 border-l-transparent bg-transparent py-2 pl-2.5 pr-2 shadow-none transition-colors",
-              "hover:bg-white/[0.025] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#8b7bff]",
-              active && "border-l-[#8b7bff] bg-[rgba(139,123,255,0.06)]",
+              "hover:bg-[rgba(243,244,244,0.04)] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#E7A6B6]",
+              // The selected chat is a raised plum surface with a light wine edge,
+              // not a tint of the accent: the surface is what marks it.
+              active && "border-l-[#E7A6B6] bg-[#612D53]",
             )}
           >
             <div className="flex items-start justify-between gap-1.5">
               <span
                 className={cn(
                   "min-w-0 flex-1 truncate font-mono text-[11.5px] leading-[1.4]",
-                  active ? "text-[#dfe3f4]" : "text-[#b9bfd8]",
+                  active ? "text-[#F3F4F4]" : "text-[#b9bfd8]",
                 )}
               >
                 {chat.title}
@@ -90,12 +92,12 @@ function Rail() {
                   event.stopPropagation();
                   remove(chat.id);
                 }}
-                className="-mr-0.5 -mt-1 size-6 shrink-0 text-[13px] leading-none text-[#5b6178] opacity-40 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-[#ff5d5d]"
+                className="-mr-0.5 -mt-1 size-6 shrink-0 text-[13px] leading-none text-[#B9ACB2] opacity-40 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-[#F0A0A0]"
               >
                 ×
               </Button>
             </div>
-            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#5b6178]">{chat.when}</span>
+            <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#B9ACB2]">{chat.when}</span>
           </Card>
         );
       })}

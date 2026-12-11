@@ -27,13 +27,13 @@ export function ChatThread({ turns }: { turns: Turn[] }) {
               <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
                 <Message align={turn.role === "user" ? "end" : "start"}>
                   <MessageContent>
-                    <MessageHeader className="m-0 px-0 font-mono text-[9px] uppercase tracking-[0.26em] text-[#6e7390]">
+                    <MessageHeader className="m-0 px-0 font-mono text-[9px] uppercase tracking-[0.26em] text-[#B9ACB2]">
                       {turn.role === "user" ? "you" : "eva"}
                     </MessageHeader>
                     {turn.role === "user" ? (
                       <UserBody text={turn.text} />
                     ) : (
-                      <Response className="m-0 min-w-0 text-[13.5px] leading-[1.65] text-[#dfe3f4]">
+                      <Response className="m-0 min-w-0 text-[13.5px] leading-[1.65] text-[#F3F4F4]">
                         {turn.text}
                       </Response>
                     )}
@@ -57,7 +57,7 @@ function UserBody({ text }: { text: string }) {
   return (
     <MessageGroup className="m-0 min-w-0 items-end gap-2 text-[13.5px] leading-[1.65] text-right">
       {text.split("\n\n").map((block, index) => (
-        <p key={index} className="m-0 whitespace-pre-wrap break-words text-[#dfe3f4]">
+        <p key={index} className="m-0 whitespace-pre-wrap break-words text-[#F3F4F4]">
           {block}
         </p>
       ))}

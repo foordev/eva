@@ -60,18 +60,18 @@ function Host() {
     >
       <DialogContent
         showCloseButton={!ask?.pinned}
-        className="max-w-[520px] border-[#242436] bg-[#0b0b13] text-[#c9cde6]"
+        className="max-w-[520px] border-[#4A3D43] bg-[#0b0b13] text-[#F3F4F4]"
       >
         <DialogHeader className="gap-1.5">
           <DialogTitle className="m-0 font-mono text-[10px] font-normal uppercase tracking-[0.24em] text-[#ff6b6b]">
             {ask?.kind ?? ""}
           </DialogTitle>
-          <DialogDescription className="m-0 text-[15px] font-normal text-[#e6e9f7]">
+          <DialogDescription className="m-0 text-[15px] font-normal text-[#F3F4F4]">
             {ask?.title ?? ""}
           </DialogDescription>
         </DialogHeader>
         {ask?.text ? (
-          <pre className="m-0 whitespace-pre-wrap break-words rounded-sm border-l-2 border-[#7a2530] bg-[#0f0f18] px-3 py-2.5 font-mono text-[12px] leading-[1.6] text-[#c9cde6]">
+          <pre className="m-0 whitespace-pre-wrap break-words rounded-sm border-l-2 border-[#7a2530] bg-[#0f0f18] px-3 py-2.5 font-mono text-[12px] leading-[1.6] text-[#F3F4F4]">
             {ask.text}
           </pre>
         ) : null}
@@ -80,7 +80,7 @@ function Host() {
             <Button
               variant="secondary"
               size="sm"
-              className="h-8 border border-[#3a3a52] bg-[#171722] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#c2c7e4] hover:border-[#4c4c6a] hover:bg-[#1d1d2b] hover:text-[#eef0fa]"
+              className="h-8 border border-[#6B5560] bg-[#3A3A3A] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#F3F4F4] hover:border-[#7A6270] hover:bg-[#444444] hover:text-[#FFFFFF]"
               onClick={() => settle(false)}
             >
               {ask?.cancelLabel ?? "cancel"}

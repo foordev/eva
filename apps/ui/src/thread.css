@@ -5,13 +5,13 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme inline {
-  --color-background: #07070c;
-  --color-foreground: #c9cde6;
-  --color-muted: #12121c;
-  --color-muted-foreground: #6e7390;
-  --color-accent: #1b1b2b;
-  --color-border: #1e1e2c;
-  --color-primary: #8b7bff;
+  --color-background: #2C2C2C;
+  --color-foreground: #F3F4F4;
+  --color-muted: #333333;
+  --color-muted-foreground: #B9ACB2;
+  --color-accent: #612D53;
+  --color-border: #4A3D43;
+  --color-primary: #E7A6B6;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
 }
 
@@ -32,10 +32,10 @@
 [data-slot="dialog-close"] {
   background: transparent;
   border: 0;
-  color: #6e7390;
+  color: #B9ACB2;
   cursor: pointer;
 }
-[data-slot="dialog-close"]:hover { color: #c9cde6; }
+[data-slot="dialog-close"]:hover { color: #F3F4F4; }
 [data-slot="button"] { font-family: inherit; cursor: pointer; }
 
 /* The markdown renderer's own class strings and its one animation file live in
@@ -52,33 +52,33 @@
 .response h1, .response h2, .response h3, .response h4 {
   margin: 14px 0 6px;
   font-weight: 500;
-  color: #eceffb;
+  color: #F3F4F4;
   letter-spacing: 0.01em;
 }
 .response h1 { font-size: 17px; }
 .response h2 { font-size: 15px; }
 .response h3 { font-size: 14px; }
-.response h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; color: #a9aecb; }
+.response h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; color: #C4B8BE; }
 .response ul, .response ol { margin: 0 0 8px; padding-left: 20px; }
 .response li { margin: 2px 0; }
-.response li::marker { color: #8b7bff; }
-.response strong { color: #f2f4ff; font-weight: 600; }
-.response em { color: #d9ddf3; }
-.response a { color: #a99cff; text-decoration: underline; text-underline-offset: 2px; }
+.response li::marker { color: #E7A6B6; }
+.response strong { color: #F3F4F4; font-weight: 600; }
+.response em { color: #EDE8EB; }
+.response a { color: #E7A6B6; text-decoration: underline; text-underline-offset: 2px; }
 .response code {
   font: 400 12px/1.5 ui-monospace, "SF Mono", "JetBrains Mono", monospace;
-  background: rgba(139, 123, 255, 0.12);
-  border: 1px solid rgba(139, 123, 255, 0.18);
+  background: rgba(231, 166, 182, 0.12);
+  border: 1px solid rgba(231, 166, 182, 0.18);
   padding: 1px 4px;
-  color: #cfd3ee;
+  color: #EDE8EB;
 }
 /* A bare <pre> only appears outside a code block, which draws its own panel. */
 .response pre {
   margin: 8px 0;
   padding: 10px 12px;
   overflow-x: auto;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid #1e1e2c;
+  background: rgba(243, 244, 244, 0.03);
+  border: 1px solid #4A3D43;
 }
 .response [data-streamdown="code-block-body"] pre {
   margin: 0;
@@ -90,13 +90,13 @@
 .response blockquote {
   margin: 8px 0;
   padding: 2px 0 2px 10px;
-  border-left: 2px solid rgba(139, 123, 255, 0.4);
-  color: #a9aecb;
+  border-left: 2px solid rgba(231, 166, 182, 0.4);
+  color: #C4B8BE;
 }
-.response hr { border: 0; border-top: 1px solid #1e1e2c; margin: 12px 0; }
+.response hr { border: 0; border-top: 1px solid #4A3D43; margin: 12px 0; }
 .response table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
-.response th, .response td { border: 1px solid #1e1e2c; padding: 4px 8px; text-align: left; }
-.response th { color: #eceffb; font-weight: 500; }
+.response th, .response td { border: 1px solid #4A3D43; padding: 4px 8px; text-align: left; }
+.response th { color: #F3F4F4; font-weight: 500; }
 
 /* Streamdown draws a code block as a card with its own header, a copy button and
    a download button, and those buttons came out as grey rounded blocks that read
@@ -105,19 +105,19 @@
    hover. */
 .response [data-streamdown="code-block"] {
   margin: 10px 0;
-  border: 1px solid #1e1e2c;
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid #4A3D43;
+  background: rgba(243, 244, 244, 0.025);
 }
 .response [data-streamdown="code-block-header"] {
   padding: 4px 6px 4px 10px;
-  border-bottom: 1px solid #1a1a26;
+  border-bottom: 1px solid #4A3D43;
   background: transparent;
 }
 .response [data-streamdown="code-block-header"] span {
   font: 400 9.5px/1.4 ui-monospace, "SF Mono", "JetBrains Mono", monospace;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #6e7390;
+  color: #B9ACB2;
 }
 .response [data-streamdown="code-block-actions"] { gap: 2px; }
 .response [data-streamdown="code-block-copy-button"],
@@ -131,13 +131,13 @@
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: #6e7390;
+  color: #B9ACB2;
   cursor: pointer;
 }
 .response [data-streamdown="code-block-copy-button"]:hover,
 .response [data-streamdown="code-block-download-button"]:hover {
   border-color: #2a2a3c;
-  color: #c9cde6;
+  color: #F3F4F4;
 }
 .response [data-streamdown="code-block-body"] {
   border: 0;
@@ -155,7 +155,7 @@
 [data-slot="message-scroller-viewport"],
 [data-streamdown="code-block-body"] {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 123, 255, 0.35) transparent;
+  scrollbar-color: rgba(231, 166, 182, 0.35) transparent;
 }
 .cards::-webkit-scrollbar,
 .scroll-area::-webkit-scrollbar,
@@ -174,12 +174,12 @@
 .scroll-area::-webkit-scrollbar-thumb,
 [data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb,
 [data-streamdown="code-block-body"]::-webkit-scrollbar-thumb {
-  background: rgba(139, 123, 255, 0.3);
+  background: rgba(231, 166, 182, 0.3);
   border-radius: 3px;
 }
 .cards::-webkit-scrollbar-thumb:hover,
 .scroll-area::-webkit-scrollbar-thumb:hover,
 [data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover,
 [data-streamdown="code-block-body"]::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 123, 255, 0.5);
+  background: rgba(231, 166, 182, 0.5);
 }

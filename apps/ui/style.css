@@ -1,20 +1,28 @@
 /* The page is the interface: no window chrome, hairlines instead of borders,
    small wide-tracked caps for labels, mono for anything that must be read
-   exactly. Colour carries one meaning each: violet is eva, cyan is data,
-   amber exists only for a card that needs a decision. */
+   exactly. Colour carries one meaning each: the wine is eva, the light wine
+   tint is anything that has to be read as text, the sage means a key is set,
+   the apricot means something is missing, and red is only a failure. */
 :root {
   color-scheme: dark;
-  --base: #05060d;
-  --base-2: #080a14;
-  --ink: #e7e9f5;
-  --dim: #7d84a3;
-  --dimmer: #4a5068;
-  --violet: #8b7bff;
-  --cyan: #5fd3ff;
-  --amber: #ffb648;
-  --red: #ff5d5d;
-  --hair: rgba(220, 226, 255, 0.11);
-  --hair-2: rgba(220, 226, 255, 0.06);
+  /* Plum, from the four he picked: #F3F4F4 cream, #612D53 plum, #853953 wine,
+     #2C2C2C charcoal. The wine is a fill, never thin accent text: on this
+     charcoal it measures 1.8:1, so accent text is the lighter tint below.
+     Everything that carries meaning is checked against both grounds, the page
+     and a raised surface. */
+  --base: #2C2C2C;
+  --base-2: #333333;
+  --surface: #612D53;
+  --wine: #853953;
+  --accent-ink: #E7A6B6;
+  --ink: #F3F4F4;
+  --dim: #C4B8BE;
+  --dimmer: #B9ACB2;
+  --ok: #9AD1C0;
+  --warn: #F0C48A;
+  --bad: #F0A0A0;
+  --hair: rgba(243, 244, 244, 0.10);
+  --hair-2: rgba(243, 244, 244, 0.055);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --sans: system-ui, -apple-system, "Inter", "Segoe UI", sans-serif;
 }
@@ -67,7 +75,7 @@ html, body {
 
 .vignette {
   background:
-    radial-gradient(ellipse 46% 40% at 50% 40%, rgba(139, 123, 255, 0.10), transparent 70%),
+    radial-gradient(ellipse 46% 40% at 50% 40%, rgba(231, 166, 182, 0.10), transparent 70%),
     radial-gradient(ellipse 90% 90% at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.65) 100%);
 }
 
@@ -122,9 +130,9 @@ html, body {
 .rail-note .mono { color: var(--dim); }
 
 .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dimmer); flex: 0 0 auto; }
-.dot.ok { background: var(--cyan); }
-.dot.error { background: var(--red); }
-.dot.running { background: var(--violet); }
+.dot.ok { background: var(--ok); }
+.dot.error { background: var(--bad); }
+.dot.running { background: var(--wine); }
 
 
 /* The transcript owns the space that is left, scrolls inside it, and never
@@ -134,7 +142,7 @@ html, body {
 .presence { position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 8px; }
 #orb { width: min(34vh, 360px); height: min(34vh, 360px); display: block; }
 .presence-label { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: -6px; }
-.state-name { color: #c9cde6; letter-spacing: 0.34em; }
+.state-name { color: #F3F4F4; letter-spacing: 0.34em; }
 .state-note { font: 400 11px/1.3 var(--mono); color: var(--dimmer); letter-spacing: 0.02em; }
 /* Once a conversation is on screen the orb recedes: the transcript is the thing
    being read, and the presence label stops crowding its first line. */
@@ -162,22 +170,22 @@ html, body {
 .rail-note.model {
   margin: 8px 0 0;
   padding: 8px 10px;
-  border-left: 2px solid rgba(255, 182, 72, 0.5);
-  background: rgba(255, 182, 72, 0.05);
+  border-left: 2px solid rgba(240, 196, 138, 0.5);
+  background: rgba(240, 196, 138, 0.05);
   font: 400 10.5px/1.55 var(--mono);
-  color: #e8d5b0;
+  color: #F5D9B4;
 }
 .island-missing {
   margin: 0;
   padding: 10px 12px;
-  border-left: 2px solid rgba(255, 93, 93, 0.55);
-  background: rgba(255, 93, 93, 0.06);
+  border-left: 2px solid rgba(240, 160, 160, 0.55);
+  background: rgba(240, 160, 160, 0.06);
   font: 400 12px/1.6 var(--mono);
   color: #ffc9c9;
 }
 
 .composer { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 8px 16px; width: 100%; max-width: 760px; margin: 0 auto; }
-.tick { width: 7px; height: 7px; background: var(--violet); transform: rotate(45deg); opacity: 0.75; }
+.tick { width: 7px; height: 7px; background: var(--wine); transform: rotate(45deg); opacity: 0.75; }
 .composer input {
   flex: 1 1 auto;
   background: transparent;
@@ -187,19 +195,11 @@ html, body {
   font: 400 14px/1.4 var(--sans);
   padding: 9px 2px;
 }
-.composer input:focus { outline: none; border-bottom-color: rgba(139, 123, 255, 0.65); }
+.composer input:focus { outline: none; border-bottom-color: rgba(231, 166, 182, 0.65); }
 .composer input::placeholder { color: var(--dimmer); }
-.composer button {
-  background: transparent;
-  border: 1px solid var(--hair);
-  color: var(--dim);
-  font: 500 10px/1 var(--sans);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  padding: 9px 14px;
-  cursor: pointer;
-}
-.composer button:hover { color: var(--ink); border-color: rgba(139,123,255,0.5); }
+/* The send button is a component now and carries its own classes. A rule here
+   would win on specificity (0,1,1 beats a utility's 0,1,0) and quietly strip its
+   fill: the same collision that once made the dialog invisible. */
 
 .telemetry { display: grid; grid-template-columns: 62px 1fr; gap: 4px 10px; margin: 0; font-family: var(--mono); }
 .telemetry dt { font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dimmer); }
@@ -224,16 +224,16 @@ html, body {
   padding: 9px 18px;
   cursor: pointer;
 }
-.bar .pill:hover { color: var(--ink); border-color: rgba(255,93,93,0.5); }
-.bar .pill.talk { border-color: rgba(139, 123, 255, 0.42); color: #c8c1ff; }
-.bar .pill.talk[data-open="true"] { background: rgba(139, 123, 255, 0.16); color: #efeaff; border-color: rgba(139,123,255,0.8); }
+.bar .pill:hover { color: var(--ink); border-color: rgba(240,160,160,0.5); }
+.bar .pill.talk { border-color: rgba(231, 166, 182, 0.42); color: #c8c1ff; }
+.bar .pill.talk[data-open="true"] { background: rgba(231, 166, 182, 0.16); color: #efeaff; border-color: rgba(231,166,182,0.8); }
 .bar .pill.talk:disabled { opacity: 0.4; }
 .bar-note { font: 400 10.5px/1 var(--mono); color: var(--dimmer); letter-spacing: 0.04em; }
 .bar .pill:disabled { opacity: 0.35; cursor: default; }
 
-body[data-state="waiting_approval"] .bar-state { color: var(--amber); }
-body[data-state="waiting_approval"] .dot { background: var(--amber); }
-body[data-state="error"] .bar-state { color: var(--red); }
+body[data-state="waiting_approval"] .bar-state { color: var(--warn); }
+body[data-state="waiting_approval"] .dot { background: var(--warn); }
+body[data-state="error"] .bar-state { color: var(--bad); }
 body[data-state="offline"] { filter: saturate(0.35) brightness(0.82); }
 
 @media (max-width: 1080px) {

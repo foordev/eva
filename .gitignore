@@ -1,7 +1,15 @@
 node_modules/
 .pnpm-store/
-/dist/            # the compiled runner binary
-apps/ui/dist/     # the page's build output: `bun install` builds it, the runner rebuilds it when stale
+
+# The compiled runner binary. Each comment sits on its own line: git does not
+# support a trailing comment, so `dist/   # note` is a pattern that matches
+# nothing at all.
+/dist/
+
+# The page's build output. `bun install` builds it, and the runner rebuilds it
+# when it is missing or older than the page sources, so it is never tracked.
+apps/ui/dist/
+
 build/
 out/
 .next/

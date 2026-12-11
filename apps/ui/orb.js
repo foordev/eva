@@ -15,15 +15,15 @@
 (function () {
   const TAU = Math.PI * 2;
   const COLOURS = {
-    idle: [139, 123, 255],
-    listening: [139, 123, 255],
-    thinking: [124, 150, 255],
-    acting: [139, 123, 255],
-    waiting_approval: [255, 182, 72],
-    waiting: [214, 150, 96],
-    speaking: [95, 211, 255],
-    error: [255, 93, 93],
-    offline: [120, 128, 158],
+    idle: [150, 64, 94],
+    listening: [150, 64, 94],
+    thinking: [168, 90, 120],
+    acting: [150, 64, 94],
+    waiting_approval: [240, 196, 138],
+    waiting: [220, 168, 128],
+    speaking: [154, 209, 192],
+    error: [240, 160, 160],
+    offline: [140, 128, 134],
   };
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -144,7 +144,7 @@
         ctx.fill();
 
         const hot = ctx.createRadialGradient(c, c, 0, c, c, r * coreScale * 0.7);
-        hot.addColorStop(0, `rgba(255, 255, 255, ${state === "offline" ? 0.12 : 0.85 * alpha})`);
+        hot.addColorStop(0, `rgba(243, 244, 244, ${state === "offline" ? 0.12 : 0.85 * alpha})`);
         hot.addColorStop(0.45, colour(state === "offline" ? 0.1 : 0.5));
         hot.addColorStop(1, colour(0));
         ctx.fillStyle = hot;

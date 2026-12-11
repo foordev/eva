@@ -49,7 +49,7 @@ function Composer() {
     >
       <span
         aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full bg-[#8b7bff] shadow-[0_0_8px_#8b7bff]"
+        className="size-1.5 shrink-0 rounded-full bg-[#E7A6B6] shadow-[0_0_8px_#E7A6B6]"
       />
       <Input
         ref={ref}
@@ -59,13 +59,13 @@ function Composer() {
         aria-label="message"
         autoComplete="off"
         spellCheck={false}
-        className="h-9 flex-1 border-0 bg-transparent px-0 font-sans text-[13.5px] text-[#dfe3f4] shadow-none placeholder:text-[#5c6180] focus-visible:ring-0"
+        className="h-9 flex-1 border-0 bg-transparent px-0 font-sans text-[13.5px] text-[#F3F4F4] shadow-none placeholder:text-[#5c6180] focus-visible:ring-0"
       />
       <Button
         type="submit"
         variant="secondary"
         size="sm"
-        className="h-8 border border-[#242436] bg-[#12121c] px-4 font-mono text-[10px] uppercase tracking-[0.22em] text-[#9aa0c0] hover:border-[#34344a] hover:text-[#e6e9f7]"
+        className="h-8 border border-[#853953] bg-[#612D53] px-4 font-mono text-[10px] uppercase tracking-[0.22em] text-[#F3F4F4] hover:border-[#853953] hover:bg-[#853953] hover:text-white"
       >
         send
       </Button>
@@ -89,10 +89,10 @@ function ApprovalCard() {
     sink.onDecide?.(decision);
   };
   return (
-    <Card className="gap-3 border-[#2a2a3c] bg-[#0d0d16] py-4 text-[#c9cde6] ring-0">
+    <Card className="gap-3 border-[#2a2a3c] bg-[#0d0d16] py-4 text-[#F3F4F4] ring-0">
       <CardHeader className="px-4">
-        <CardTitle className="flex items-center gap-2 font-mono text-[11px] font-normal tracking-[0.08em] text-[#e6e9f7]">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#ffb648]" />
+        <CardTitle className="flex items-center gap-2 font-mono text-[11px] font-normal tracking-[0.08em] text-[#F3F4F4]">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#F0C48A]" />
           {card.tool}
           <span className="text-[#7b8098]">[{card.tier}]</span>
         </CardTitle>
@@ -101,7 +101,7 @@ function ApprovalCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="px-4">
-        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-[#1e1e2c] bg-[#08080e] px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-[#c3c8e0]">
+        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-[#4A3D43] bg-[#08080e] px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-[#c3c8e0]">
           {JSON.stringify(card.input, null, 2)}
         </pre>
         <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#5f6482]">
@@ -115,7 +115,7 @@ function ApprovalCard() {
           size="sm"
           disabled={decided !== null}
           onClick={() => decide("deny")}
-          className="h-8 border border-[#33334a] bg-[#15151f] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#b9bedd] hover:border-[#454565] hover:text-[#e6e9f7]"
+          className="h-8 border border-[#33334a] bg-[#15151f] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#b9bedd] hover:border-[#454565] hover:text-[#F3F4F4]"
         >
           deny
         </Button>

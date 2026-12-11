@@ -79,15 +79,18 @@ const PAGE = `<!doctype html>
      both surfaces load. */
   :root {
     color-scheme: dark;
-    --base: #05060d;
-    --ink: #e7e9f5;
-    --dim: #7d84a3;
-    --dimmer: #4a5068;
-    --violet: #8b7bff;
-    --cyan: #5fd3ff;
-    --amber: #ffb648;
-    --hair: rgba(220, 226, 255, 0.11);
-    --hair-2: rgba(220, 226, 255, 0.06);
+    --base: #2C2C2C;
+    --ink: #F3F4F4;
+    --dim: #C4B8BE;
+    --dimmer: #8E8288;
+    --surface: #612D53;
+    --wine: #853953;
+    --accent-ink: #E7A6B6;
+    --ok: #9AD1C0;
+    --warn: #F0C48A;
+    --bad: #F0A0A0;
+    --hair: rgba(243, 244, 244, 0.11);
+    --hair-2: rgba(243, 244, 244, 0.06);
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
     --sans: system-ui, -apple-system, "Inter", "Segoe UI", sans-serif;
   }
@@ -106,8 +109,8 @@ const PAGE = `<!doctype html>
   .row:last-child { border-bottom: 0; }
   .row .name { font: 400 11.5px/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; }
   .row .state { font: 400 9px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; }
-  .row .state.set { color: var(--cyan); }
-  .row .state.missing { color: var(--amber); }
+  .row .state.set { color: var(--ok); }
+  .row .state.missing { color: var(--warn); }
   .row .actions { display: flex; justify-content: flex-end; }
   .row.wide { grid-template-columns: 1fr 116px minmax(0, 1.1fr); }
   .row .meta { font: 400 10px/1.4 var(--mono); color: var(--dimmer); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,24 +119,26 @@ const PAGE = `<!doctype html>
   .empty { padding: 12px; font: 400 10px/1.5 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dimmer); }
   form { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   label.field { display: flex; flex-direction: column; gap: 6px; font: 400 9px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dimmer); }
-  input, select { background: #12121c; border: 1px solid #242436; color: var(--ink); padding: 9px 10px; font: 400 11.5px/1.4 var(--mono); border-radius: 0; outline: none; }
-  input:focus-visible, select:focus-visible { border-color: rgba(139, 123, 255, 0.55); }
+  input, select { background: #333333; border: 1px solid #4A3D43; color: var(--ink); padding: 9px 10px; font: 400 11.5px/1.4 var(--mono); border-radius: 0; outline: none; }
+  input:focus-visible, select:focus-visible { border-color: rgba(231, 166, 182, 0.55); }
   /* Fixed widths so a longer model name cannot reflow the row: the controls sit
      where they were before the state changed. */
   select { min-width: 16rem; max-width: 16rem; }
   input[name=name] { width: 180px; }
   input[name=value] { flex: 1 1 220px; }
-  button { font: 500 10px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; padding: 10px 14px; background: #171722; border: 1px solid #3a3a52; color: #c2c7e4; cursor: pointer; border-radius: 0; }
-  button:hover { border-color: #4c4c6a; background: #1d1d2b; color: #eef0fa; }
-  button.primary { border-color: rgba(139, 123, 255, 0.5); color: #cfc6ff; }
-  button.primary:hover { background: rgba(139, 123, 255, 0.12); border-color: rgba(139, 123, 255, 0.7); }
+  button { font: 500 10px/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; padding: 10px 14px; background: #3A3A3A; border: 1px solid #6B5560; color: #F3F4F4; cursor: pointer; border-radius: 0; }
+  button:hover { border-color: #7A6270; background: #444444; color: #FFFFFF; }
+  /* The wine as a fill with cream on it, which is the one way it is legible:
+     9.5:1 for cream on plum, 7.0:1 for cream on the wine itself. */
+  button.primary { border-color: #853953; background: #612D53; color: #F3F4F4; }
+  button.primary:hover { background: #853953; border-color: #853953; color: #FFFFFF; }
   button.small { padding: 6px 10px; font-size: 9px; letter-spacing: 0.16em; }
   button:disabled { opacity: 0.5; cursor: default; }
   .status { min-height: 1.2rem; font: 400 10.5px/1.55 var(--mono); color: var(--dim); }
-  .status.bad { color: var(--amber); }
+  .status.bad { color: var(--warn); }
   /* The same note the page's rail uses when a role has nothing to answer with:
-     a decision-shaped state gets the page's one amber, not a red alert. */
-  .problem { margin: 0; padding: 8px 10px; border-left: 2px solid rgba(255, 182, 72, 0.5); background: rgba(255, 182, 72, 0.05); font: 400 10.5px/1.55 var(--mono); color: #e8d5b0; }
+     a decision-shaped state gets the page's one apricot, not a red alert. */
+  .problem { margin: 0; padding: 8px 10px; border-left: 2px solid rgba(240, 196, 138, 0.5); background: rgba(240, 196, 138, 0.05); font: 400 10.5px/1.55 var(--mono); color: #F5D9B4; }
   .problem[hidden] { display: none; }
 </style>
 </head>
