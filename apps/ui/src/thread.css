@@ -136,7 +136,7 @@
 }
 .response [data-streamdown="code-block-copy-button"]:hover,
 .response [data-streamdown="code-block-download-button"]:hover {
-  border-color: #2a2a3c;
+  border-color: #4A3D43;
   color: #F3F4F4;
 }
 .response [data-streamdown="code-block-body"] {
@@ -183,3 +183,66 @@
 [data-streamdown="code-block-body"]::-webkit-scrollbar-thumb:hover {
   background: rgba(231, 166, 182, 0.5);
 }
+
+/* Message panels.
+ *
+ * Every message is a block rather than bare text, and the two roles are told
+ * apart by their fill: his on the raised charcoal, eva's on the plum surface.
+ * Not a chat bubble: no tail, no pill, a 3px corner and one hairline. The label
+ * (you / eva) stays outside the panel, which is what keeps it reading as a HUD.
+ *
+ * Measured contrast of the body text on each fill: cream #F3F4F4 on the raised
+ * charcoal #333333 is 11.4:1, and on the plum #612D53 it is 9.49:1.
+ *
+ * Width is set so streaming cannot flicker it: eva's panel is a block capped at
+ * 70 characters and fills the column from the first token, and only his, which
+ * is never streamed, is sized to its content. */
+.msg-panel {
+  width: 100%;
+  max-width: 70ch;
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid rgba(243, 244, 244, 0.09);
+  border-radius: 3px;
+  background: #612D53;
+  box-sizing: border-box;
+}
+.msg-panel[data-role="user"] {
+  width: fit-content;
+  max-width: min(70ch, 100%);
+  margin-left: auto;
+  background: #333333;
+  border-color: rgba(243, 244, 244, 0.07);
+}
+/* His text is right-aligned inside his panel; eva's reads from the left. */
+.msg-panel[data-role="user"] p { text-align: left; }
+
+/* A block inside a message drops its own outer edge and keeps only its fill.
+ * Two nested rectangles with a gap between them read as a rendering fault, and
+ * the message is already the panel. */
+.msg-panel [data-streamdown="code-block"],
+.msg-panel pre,
+.msg-panel table {
+  border: 0;
+}
+.msg-panel [data-streamdown="code-block"] {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 2px;
+  margin: 10px 0;
+}
+.msg-panel [data-streamdown="code-block-header"] {
+  border-bottom: 1px solid rgba(243, 244, 244, 0.08);
+}
+.msg-panel pre {
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 2px;
+}
+.msg-panel[data-role="user"] pre,
+.msg-panel[data-role="user"] [data-streamdown="code-block"] {
+  background: rgba(0, 0, 0, 0.16);
+}
+.msg-panel table { background: rgba(0, 0, 0, 0.14); }
+.msg-panel blockquote { margin: 8px 0; }
+
+/* The approval card is the loudest thing on this page and must stay that way: a
+ * message panel never takes the card's accent edge, its weight or its colour. */

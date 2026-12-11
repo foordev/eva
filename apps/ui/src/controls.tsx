@@ -89,22 +89,22 @@ function ApprovalCard() {
     sink.onDecide?.(decision);
   };
   return (
-    <Card className="gap-3 border-[#2a2a3c] bg-[#0d0d16] py-4 text-[#F3F4F4] ring-0">
+    <Card className="gap-3 border-[#4A3D43] bg-[#232323] py-4 text-[#F3F4F4] ring-0">
       <CardHeader className="px-4">
         <CardTitle className="flex items-center gap-2 font-mono text-[11px] font-normal tracking-[0.08em] text-[#F3F4F4]">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-[#F0C48A]" />
           {card.tool}
-          <span className="text-[#7b8098]">[{card.tier}]</span>
+          <span className="text-[#C4B8BE]">[{card.tier}]</span>
         </CardTitle>
-        <CardDescription className="text-[12.5px] leading-[1.6] text-[#8f95b3]">
+        <CardDescription className="text-[12.5px] leading-[1.6] text-[#B9ACB2]">
           {card.reason}
         </CardDescription>
       </CardHeader>
       <CardContent className="px-4">
-        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-[#4A3D43] bg-[#08080e] px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-[#c3c8e0]">
+        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-[#4A3D43] bg-[#1E1E1E] px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-[#EDE8EB]">
           {JSON.stringify(card.input, null, 2)}
         </pre>
-        <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#5f6482]">
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#B9ACB2]">
           {card.rule}
           {card.job ? ` · ${card.job.slice(0, 40)}` : ""}
         </p>
@@ -115,7 +115,7 @@ function ApprovalCard() {
           size="sm"
           disabled={decided !== null}
           onClick={() => decide("deny")}
-          className="h-8 border border-[#33334a] bg-[#15151f] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#b9bedd] hover:border-[#454565] hover:text-[#F3F4F4]"
+          className="h-8 border border-[#4A3D43] bg-transparent px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#B9ACB2] hover:border-[#6B5A61] hover:text-[#F3F4F4]"
         >
           deny
         </Button>
@@ -123,7 +123,7 @@ function ApprovalCard() {
           size="sm"
           disabled={decided !== null}
           onClick={() => decide("allow")}
-          className="h-8 border border-[#5a4bd6] bg-[#1b1740] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfc9ff] hover:border-[#7a6bff] hover:text-white"
+          className="h-8 border border-[#E7A6B6] bg-[#E7A6B6] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#2C2C2C] hover:border-[#F0BECC] hover:bg-[#F0BECC]"
         >
           allow once
         </Button>

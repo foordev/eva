@@ -30,13 +30,19 @@ export function ChatThread({ turns }: { turns: Turn[] }) {
                     <MessageHeader className="m-0 px-0 font-mono text-[9px] uppercase tracking-[0.26em] text-[#B9ACB2]">
                       {turn.role === "user" ? "you" : "eva"}
                     </MessageHeader>
-                    {turn.role === "user" ? (
-                      <UserBody text={turn.text} />
-                    ) : (
-                      <Response className="m-0 min-w-0 text-[13.5px] leading-[1.65] text-[#F3F4F4]">
-                        {turn.text}
-                      </Response>
-                    )}
+                    {/* The panel: every message is a block on the HUD rather
+                        than bare text, and the role is the fill, not a tail. A
+                        panel is never a bubble: no tail, no pill, a 3px corner
+                        and one hairline. The label stays outside it. */}
+                    <div className="msg-panel" data-role={turn.role}>
+                      {turn.role === "user" ? (
+                        <UserBody text={turn.text} />
+                      ) : (
+                        <Response className="m-0 min-w-0 text-[13.5px] leading-[1.65] text-[#F3F4F4]">
+                          {turn.text}
+                        </Response>
+                      )}
+                    </div>
                   </MessageContent>
                 </Message>
               </MessageScrollerItem>
