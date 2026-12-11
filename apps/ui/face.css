@@ -1,0 +1,103 @@
+/* The face: the presence, as geometry.
+ *
+ * One file for the face's own look, loaded by the page and by the preview, so a
+ * state can never look right in the preview and wrong in the page. The colours
+ * are the palette tokens and nothing else: the cream for the ink, the wine for
+ * the glow, apricot for a card waiting, red for a failure, and the dim tone for
+ * a dead stream. Each fallback is the same token's value, because the preview
+ * loads this file without the page's :root. */
+
+.face {
+  --face-ink: var(--ink, #F3F4F4);
+  --face-glow: var(--wine, #853953);
+  position: relative;
+  display: block;
+}
+
+/* The glow is behind the head, not on it: the face is an instrument lit from
+   inside, so the light spills past the outline. */
+.face .face-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 230%;
+  height: 230%;
+  max-width: 300px;
+  max-height: 300px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, var(--face-glow) 0%, transparent 62%);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.face svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; }
+
+.face .head {
+  fill: none;
+  stroke: var(--face-ink);
+  stroke-width: 1.2;
+  stroke-opacity: 0.22;
+  transition: stroke 240ms ease, stroke-opacity 240ms ease;
+}
+.face .bezel { fill: none; stroke: var(--face-ink); stroke-width: 0.7; stroke-opacity: 0.09; }
+.face .tick { stroke: var(--face-ink); stroke-width: 1; stroke-opacity: 0.32; }
+.face .eye { fill: var(--face-ink); }
+/* The pupil is a hole, not a dot: it is cut out of the eye in the page's own
+   charcoal, so it reads as an aperture at 90px. */
+.face .pupil { fill: var(--base, #2C2C2C); }
+.face .bar { fill: var(--face-ink); fill-opacity: 0.78; }
+.face .scan { opacity: 0; transition: opacity 200ms ease; }
+.face .scan line, .face .scan rect:last-child { fill: var(--face-ink); fill-opacity: 0.5; }
+
+/* The state is the face, not a badge next to it: each one changes the tint, the
+   glow and (in face.js) the eyes. Nothing here adds a colour the page does not
+   already own. */
+.face[data-state="listening"] { --face-glow: var(--accent-ink, #E7A6B6); }
+.face[data-state="thinking"] { --face-glow: var(--accent-ink, #E7A6B6); }
+.face[data-state="thinking"] .scan { opacity: 1; }
+/* Listening is attention, not just volume: the outline and the corner ticks
+   brighten, so the state is readable in a still as well as in motion. */
+.face[data-state="listening"] .head { stroke-opacity: 0.32; }
+.face[data-state="listening"] .tick { stroke-opacity: 0.55; }
+.face[data-state="waiting_approval"] {
+  --face-ink: var(--warn, #F0C48A);
+  --face-glow: var(--warn, #F0C48A);
+}
+.face[data-state="waiting_approval"] .head { stroke-opacity: 0.4; }
+.face[data-state="error"] {
+  --face-ink: var(--bad, #F0A0A0);
+  --face-glow: var(--bad, #F0A0A0);
+}
+.face[data-state="error"] .head { stroke-opacity: 0.38; }
+.face[data-state="offline"] {
+  --face-ink: var(--dimmer, #B9ACB2);
+  --face-glow: var(--dimmer, #B9ACB2);
+}
+.face[data-state="offline"] .head { stroke-opacity: 0.16; }
+/* Offline keeps the outline and loses the eyes: a dead stream is not a calm one. */
+.face[data-state="offline"] .eye { fill-opacity: 0.16; }
+.face[data-state="offline"] .pupil { fill-opacity: 0; }
+
+/* Only the states whose behaviour is a slow pulse get one. A glow that breathes
+   in every state would say nothing in any of them. */
+.face[data-state="idle"] .face-glow { animation: face-breathe 5.5s ease-in-out infinite; }
+.face[data-state="listening"] .face-glow { animation: face-breathe 2.8s ease-in-out infinite; }
+.face[data-state="waiting_approval"] .face-glow { animation: face-ask 2.6s ease-in-out infinite; }
+
+@keyframes face-breathe {
+  0%, 100% { opacity: 0.26; }
+  50% { opacity: 0.46; }
+}
+/* The double pulse: two beats, then a rest. It is the one look allowed to ask
+   for something, and it never blinks or scans while it does. */
+@keyframes face-ask {
+  0%, 100% { opacity: 0.3; }
+  22% { opacity: 0.6; }
+  44% { opacity: 0.36; }
+  66% { opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face .face-glow { animation: none !important; opacity: 0.4; }
+  .face .head, .face .scan { transition: none; }
+}

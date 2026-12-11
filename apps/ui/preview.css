@@ -2,22 +2,23 @@
 body {
   margin: 0;
   background: #2C2C2C;
-  color: #7d84a3;
+  color: #B9ACB2;
   font: 500 10px/1 system-ui, sans-serif;
   letter-spacing: 0.24em;
   text-transform: uppercase;
 }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 16px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 16px; }
 figure {
   margin: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 0 14px;
-  border: 1px solid rgba(220, 226, 255, 0.06);
+  gap: 10px;
+  padding: 18px 0 16px;
+  border: 1px solid rgba(243, 244, 244, 0.06);
 }
-canvas { width: 210px; height: 210px; display: block; }
-figcaption { color: #aeb4cf; }
+.face { width: 120px; height: 120px; }
+figcaption { color: #C4B8BE; }
 figure[data-state="waiting_approval"] figcaption { color: #F0C48A; }
 figure[data-state="error"] figcaption { color: #F0A0A0; }
+figure[data-state="offline"] figcaption { color: #B9ACB2; }

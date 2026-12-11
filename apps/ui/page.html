@@ -9,6 +9,7 @@
 <meta name="eva-bundle" content="__EVA_BUNDLE_VERSION__">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/thread.css">
+<link rel="stylesheet" href="/face.css">
 </head>
 <body data-state="idle">
 <div class="frame">
@@ -34,7 +35,7 @@
 
   <main class="centre">
     <div class="presence">
-      <canvas id="orb" width="520" height="520" aria-hidden="true"></canvas>
+      <div id="face" class="face" data-state="idle" aria-hidden="true"></div>
       <div class="presence-label">
         <span class="state-name" id="state-name">idle</span>
         <span class="state-note" id="state-note">runner up, nothing in flight</span>
@@ -73,7 +74,7 @@
   <audio id="player" hidden></audio>
 </div>
 <script src="/page.js"></script>
-<script src="/orb.js"></script>
+<script src="/face.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

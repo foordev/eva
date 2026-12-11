@@ -7,9 +7,9 @@ build step, no framework, no Electron.
 | --- | --- |
 | `page.html` | the frame: header, two rails, the presence, the thread, the composer, the status bar |
 | `style.css` | the visual language: near-black navy, hairlines, wide-tracked caps, violet for eva, cyan for data, amber only for a card that needs a decision |
-| `orb.js` | the presence, a state display on a 2D canvas. Eight silhouettes, one per state, cross-faded on change, one static frame under `prefers-reduced-motion` |
+| `face.js`, `face.css` | the presence: a head drawn as geometry, two eyes that blink on an irregular interval and follow the pointer, a mouth of bars driven by the streaming text. Nine states, one look each, one static frame under `prefers-reduced-motion` |
 | `app.js` | the page: SSE from the runner, no optimistic states, a watchdog that turns two seconds of silence into `offline`, and cards it can only render, never mint |
-| `preview.html`, `preview.js`, `preview.css` | a developer view of the eight states side by side, using the same `orb.js`. It renders states, never cards, and talks to nothing |
+| `preview.html`, `preview.js`, `preview.css` | a developer view of the nine states side by side, using the same `face.js`. It renders states, never cards, and talks to nothing |
 
 What the page is not: the dashboard (`eva ui`, a separate route that writes keys
 and has no approval routes), and a place that can show the microphone open. The

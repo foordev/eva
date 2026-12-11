@@ -31,33 +31,37 @@ The reference is a promise. eva is the part after the promise.
 ## The presence layer, concretely (M4)
 
 **Built on 10 December 2026:** the page, the eight states as eight silhouettes
-(`apps/ui/orb.js`, with a preview page that shows them side by side), the state
+(the presence, `apps/ui/face.js` since 11 December: see [the face](#the-face-11-december-2026)
+below), the state
 stream with its heartbeat and watchdog, the approval cards with the runner-minted
 hash, the runs rail, the telemetry rail and the stop button. **Not built:** the
 microphone in either direction, the hotkey, and the wake line. The page carries
 no mic control at all rather than a button that would imply an open microphone.
-The orb is drawn with a 2D canvas rather than a shader: it was the cheaper way to
-the same look, and the frame cost has not been measured on the laptop yet, which
-is the number that decides whether it becomes a shader.
+The presence is drawn as SVG and CSS rather than on a canvas or in a shader: a
+dozen attribute writes on a 90px element is cheaper than a frame of canvas, and
+the frame cost has not been measured on the laptop yet, which is the number that
+decides whether it needs anything more than that.
 
 - **Wake line:** generated once per session from the time of day and the last thread we were on, and it stays short. "I'm here" is the floor, not the goal.
 - **Personality:** one prompt fragment that sets tone: direct, brief, admits when it does not know, no filler. It lives in the model layer, so the character does not drift between providers.
 - **Name:** eva everywhere. No codename plus a product name.
 
-### The orb is a state display, not decoration
+### The face is a state display, not decoration
 
-Eight states, and every one of them is fed by the runner. The page renders the last state it was told and nothing else; it never infers a state from what it happens to be doing. If a state does not change behaviour, it does not get a look.
+Every state is fed by the runner. The page renders the last state it was told and
+nothing else; it never infers a state from what it happens to be doing. If a
+state does not change behaviour, it does not get a look.
 
-| State | What is actually true | What the orb does | What leaves it |
+| State | What is actually true | What the face does | What leaves it |
 | --- | --- | --- | --- |
-| `offline` | no live event stream: socket closed, or no heartbeat for 2 s | dim, still, ring broken open | a stream opens and sends a snapshot |
-| `idle` | runner up, no run in flight, mic closed | slow breathing glow | a message, a key, a wake firing |
-| `listening` | mic open and capturing | ring follows the input level, orb steady | key released, 30 s cap, or cancel |
-| `thinking` | a model call is in flight, no tool running | ring rotates fast, orb still | first token, a tool call, or the run ending |
-| `acting` | a tool call is executing | ring segments per step, orb pulses once per tool event | tool result, or a card appearing |
-| `waiting_approval` | a card is pending and the run is blocked on it | amber, slow double pulse, ring stopped, card on screen | the decision, or the 60 s timeout |
-| `speaking` | TTS audio is playing right now | ring ripples with the output level | playback ends, or barge-in |
-| `error` | the last run failed, or a provider is unreachable | red edge, no motion | the next successful event |
+| `offline` | no live event stream: socket closed, or no heartbeat for 2 s | the outline stays, the eyes go dark, no motion | a stream opens and sends a snapshot |
+| `idle` | runner up, no run in flight, mic closed | slow breathing glow, irregular blinks, the eyes drift and look around | a message, a key, a wake firing |
+| `listening` | mic open and capturing | the eyes widen, the outline and corner ticks brighten, the glow pulses faster | key released, 30 s cap, or cancel |
+| `thinking` | a model call is in flight, no tool running | the eyes narrow, a slow bright scanline sweeps down the head | first token, a tool call, or the run ending |
+| `acting` | a tool call is executing | the corner ticks light in sequence, and the head brightens once per tool event | tool result, or a card appearing |
+| `waiting_approval` | a card is pending and the run is blocked on it | apricot, the gaze locks forward, a slow double pulse, card on screen | the decision, or the 60 s timeout |
+| `speaking` | TTS audio is playing right now | the mouth of bars moves with the output level | playback ends, or barge-in |
+| `error` | the last run failed, or a provider is unreachable | red, the eyes squint, no motion | the next successful event |
 
 `waiting_approval` is the state that earns this design. The failure it prevents is looking at a calm, breathing orb while the agent has been blocked on a question for two minutes, which is the worst possible lie for a thing that is supposed to be waiting on you.
 
@@ -156,7 +160,7 @@ We already had eight states and a rule that the orb is a state display fed by th
 
 **Adopt differently:**
 
-- **The presence stays abstract.** No humanoid hologram as the default. A face implies a person with judgement, and the thing we most need him to understand is that this is a policy engine with a model attached, and that a card, not a smile, is what stands between a command and his disk. A figure can be a skin he can turn on later; the iris and the particle core are the default.
+- **The presence stays abstract.** No humanoid hologram as the default. A face implies a person with judgement, and the thing we most need him to understand is that this is a policy engine with a model attached, and that a card, not a smile, is what stands between a command and his disk. A figure can be a skin he can turn on later; the iris and the particle core are the default. *Amended 11 December: he asked for a robot face instead. See [the face](#the-face-11-december-2026) for why that does not reverse this, and what the objection turned into.*
 - **Readable type for the things that matter.** The reference has no body text, because it never asks the user to read anything. Our cards carry the literal command, the path and the tier, and those must be legible at a glance: mono at a readable size for the command, small caps only for labels.
 - **The bottom bar earns its place.** The reference's pill of icons is decoration in a teaser. Ours carries the two controls that exist: push-to-talk and stop. Nothing else goes in it.
 
@@ -214,7 +218,7 @@ Everything else in it we already have: full-bleed HUD, hairlines, corner ticks, 
 
 - **Gold as permanent chrome.** Amber is the one colour that means "this needs you" (`waiting_approval`). Spending it on a decorative ring would weaken the single colour decision that carries meaning, and the reel uses it as brand furniture.
 - **The space backdrop and the light streaks.** They are what make it read as a film. Ours has to read as an instrument on a laptop, and the grid is doing work the starfield would not.
-- **The humanoid and the face.** Rejected in the second reference for the same reason, and more so here: the face in this reel carries `STATUS: LISTENING` beside it, which is the always-on assistant idiom we have spent the whole design avoiding.
+- **The humanoid and the face.** Rejected in the second reference for the same reason, and more so here: the face in this reel carries `STATUS: LISTENING` beside it, which is the always-on assistant idiom we have spent the whole design avoiding. *Amended 11 December: the face he asked for carries no status of its own, no expression and no gaze at the person; see [the face](#the-face-11-december-2026).*
 - **The login and sign-up form.** An accounts surface we do not have. The page is loopback with a session token; a login inside the presence would imply both an account and that the presence is the thing you authenticate to.
 - **The captions and "that's the next build".** Teaser copy. It is the one thing in the reel that is definitely not for us.
 
@@ -233,3 +237,56 @@ That the homescreen could be a single presence with almost nothing around it. It
 - What it looks like with real text on it: cards, a command, an error. The reference never shows a word he has to read.
 - What any state other than "present" looks like. There is no failure, no waiting, no permission anywhere in it.
 - How it behaves at 60 fps on a laptop on battery, which is the only place ours runs.
+
+## The face, 11 December 2026
+
+He asked for the pulsing circle to be replaced with a robot face that moves. That
+reverses the "the presence stays abstract" line above, so it is worth saying
+exactly what changed and what did not.
+
+**What the objection actually was.** Not "no face". Two things: a face that
+implies a person with judgement, and the always-on assistant idiom (a face with
+`STATUS: LISTENING` pinned to it, looking at you, waiting). A face that is
+plainly an instrument, has no expression, and shows a state it was told answers
+neither of those. It shows what the runner is doing; it does not look at him, and
+it cannot approve anything. The approval card stays in the rail, where the
+literal command is readable, and the page still carries no microphone control.
+
+**What it is.** `apps/ui/face.js` and `apps/ui/face.css`, one swappable component
+in the same box the orb had, drawn as SVG: a rounded-square head with a hairline
+outline and an inner bezel, corner ticks outside it, two narrow capsule eyes with
+a small aperture in each, and a mouth of six thin bars. 90px on the page, in the
+same slot, so nothing around it moves.
+
+**What makes it read as alive.** Three things, none of them a fixed loop:
+
+- the eyes blink on an interval between three and seven seconds, 120ms a blink,
+  because a metronome reads as a loading spinner;
+- the eyes follow the pointer, eased, over about 6px of travel, and wander slowly
+  when nobody has moved the cursor for four seconds;
+- the bars move on the text as it streams in: the energy decays when the stream
+  pauses and the phase advances with the characters, so the mouth is driven by
+  the answer rather than by a timer.
+
+**Per state.** `idle` blinks and looks around with a slow breathing glow;
+`listening` widens the eyes and brightens the outline and ticks, with a faster
+pulse; `thinking` narrows the eyes and sweeps a bright scanline down the head;
+`acting` lights the corner ticks in sequence and brightens the head once per tool
+event; `waiting` looks up and aside; `waiting_approval` locks the gaze forward and
+takes the apricot tint with a double pulse; `speaking` moves the bars;
+`error` squints and goes red; `offline` keeps the outline and puts the eyes out.
+
+**Colour.** Only the palette tokens: cream for the ink, wine for the glow, the
+lighter wine tint for the thinking and listening glow, apricot for a card,
+red for a failure, the dim tone for a dead stream.
+
+**Motion off.** `prefers-reduced-motion` draws one static frame: no blink, no
+sweep, pupils centred, no glow animation.
+
+**What is not proven.** It was looked at in Chrome, at 120px in the preview grid
+and at 90px on the real page, by screenshot. It has not been run on his laptop,
+so the frame cost is still unmeasured, and no other browser has been checked. The
+pointer following was exercised with a synthetic pointer event, not by hand. The
+eyes read a little friendlier than the "slightly uncanny" aim: the shapes are
+geometry and the pupils are apertures, but two symmetric eyes at this size still
+land on the friendly side of the line.

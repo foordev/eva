@@ -59,7 +59,7 @@ describe("the local page", () => {
     const handle = open();
     const html = await fetch(`http://127.0.0.1:${handle.port}/`);
     expect(html.status).toBe(200);
-    expect(await html.text()).toContain("id=\"orb\"");
+    expect(await html.text()).toContain("id=\"face\"");
     expect((await get(handle, "/api/state", { "x-eva-session": "" })).status).toBe(403);
   });
 

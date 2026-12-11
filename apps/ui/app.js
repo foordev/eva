@@ -44,7 +44,7 @@
       box.append(note);
     }
   }
-  const orb = new Orb(document.getElementById("orb"));
+  const face = new Face(document.getElementById("face"));
   const thread = document.getElementById("thread");
   const stopButton = document.getElementById("stop");
   const chatsBox = document.getElementById("chats");
@@ -85,7 +85,7 @@
   function applyState(next, detail) {
     state = next;
     document.body.dataset.state = next;
-    orb.setState(next);
+    face.setState(next);
     const note = detail ? `${STATE_NOTE[next] || next} · ${detail}` : STATE_NOTE[next] || next;
     el("state-name").textContent = next.replace("_", " ");
     el("state-note").textContent = note;
@@ -327,7 +327,7 @@
       el("t-seq").textContent = String(seq);
       applyState(event.state, event.detail);
       if (event.runId) el("t-run").textContent = String(event.runId).slice(0, 14);
-      if (event.state === "acting") orb.pulse();
+      if (event.state === "acting") face.pulse();
       return;
     }
 
@@ -355,6 +355,10 @@
       if (!streaming) streaming = { id: addMessage("assistant", ""), text: "" };
       streaming.text += event.delta;
       chat()?.setText(streaming.id, streaming.text);
+      // The mouth moves on the text as it arrives, not on a timer: the same
+      // characters that fill the transcript are what make the face look like it
+      // is saying them.
+      face.stream(event.delta.length);
       return;
     }
 

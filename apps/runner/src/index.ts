@@ -12,7 +12,7 @@
   eva secret set NAME      read a value from stdin and store it (never as an argument)
   eva secret list          names only, never a value
   eva secret rm NAME       delete one
-  eva page                 the local page: the orb, the cards, the conversation, on 127.0.0.1
+  eva page                 the local page: the face, the cards, the conversation, on 127.0.0.1
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
   eva prove [provider]     one real call to the chat role, with tokens and cost, and the
                            answer rendered by the page; run it after pasting a key
@@ -104,7 +104,7 @@ function help(): void {
   eva secret set NAME      read a value from stdin and store it (never as an argument)
   eva secret list          names only, never a value
   eva secret rm NAME       delete one
-  eva page                 the local page: the orb, the cards, the conversation, on 127.0.0.1
+  eva page                 the local page: the face, the cards, the conversation, on 127.0.0.1
   eva ui                   the local dashboard for pasting keys, on 127.0.0.1
   eva secrets              who changed which secret, and from where
   eva wakes                the wakes still pending, and when they fire next
