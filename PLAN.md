@@ -2,7 +2,15 @@
 
 Seven decisions. Each one is what we decided, why in one line, and what is still open. The reasoning, the measurements and the tradeoffs live in `reference/`, and this file is the front door to them.
 
-Status: the backbone is built, and so are the keyring path and the sub-agent layer. `eva secret` and the loopback dashboard (`eva ui`) can take a key today. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI) and M1.6 (sub-agents, with the caps as refusals) are in the repo and their acceptance tests run: see [Run it](README.md#run-it) and [03-roadmap](reference/03-roadmap.md). Everything past M1.6 is still plan. Agreed 10 December 2026.
+## Current state
+
+This block is the single source of truth for status. The milestone docs describe what each milestone meant; this says what is in the repo today.
+
+**Built**, with tests that run here (`bun test`, `bun run typecheck`): the skeleton, config and model layer (M0); the tool loop, the tier table, the approval cards and the CLI (M1); the sandbox tool (M1.5); sub-agents, with every cap a refusal rather than a warning (M1.6); the keyring, `eva secret` and the loopback dashboard that writes keys (M2.5); memory, the prompt assembler, facts and wakes (M3); and on the page, the state stream, the presence, the approval cards, stop, voice behind config, and the model-per-role switcher with its dashboard control (M4, partly).
+
+**Still open:** the relay and the phone channel (M2), desktop control (M4.5), hardening (M5), the voice quality measurement, and the orb's frame cost on the laptop GPU. One gap no test in this repo can close: no run has used a real provider key on this machine, so the rows in [VERIFICATION.md](VERIFICATION.md) that need a real model are still unproven, and they say so.
+
+Row-by-row truth, with a verdict and a primary source for each load-bearing claim: [VERIFICATION.md](VERIFICATION.md). Agreed 10 December 2026, status rewritten 11 December 2026.
 
 ## 1. Reach
 
@@ -20,9 +28,9 @@ Reference: [01-architecture](reference/01-architecture.md), [06-linux-runner](re
 
 **Why:** a bot token and inline buttons put approvals on my phone this week, and a native app is a month of work that does not make the agent smarter.
 
-**Also decided: the one page that writes secrets is loopback only.** The local page carries an admin view for pasting provider keys, GitHub tokens and integration secrets, and it is a write-only front end for the OS keyring: a value goes in and never comes back, not even masked. Loopback bind with no way to widen it, Host, Origin and a per-session token checked on every write, no CORS headers, no third-party scripts, and the same operations on the CLI so the browser is optional. It grants no approvals, and the relay has no route to it. Page at M4, keyring writer and `eva secret` at M2.5.
+**Also decided: the one page that writes secrets is loopback only.** The local page carries an admin view for pasting provider keys, GitHub tokens and integration secrets, and it is a write-only front end for the OS keyring: a value goes in and never comes back, not even masked. Loopback bind with no way to widen it, Host, Origin and a per-session token checked on every write, no CORS headers, no third-party scripts, and the same operations on the CLI so the browser is optional. It grants no approvals, and the relay has no route to it. Built 10 and 11 December 2026: the page (M4, see Current state) and the keyring writer with `eva secret` (M2.5).
 
-**Still open:** whether the local page starts read-only or ships as a full chat, and whether WhatsApp is ever worth the Business API.
+**Settled since:** the page ships as a full chat, not read-only, and it carries no microphone control unless a recogniser is configured, so nothing in it can imply an open mic. **Still open:** whether WhatsApp is ever worth the Business API.
 
 Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-architecture.md)
 
@@ -38,7 +46,9 @@ Reference: [00-plan](reference/00-plan.md), [01-architecture](reference/01-archi
 
 **A custom baseURL is an egress path, not a hole in the allowlist.** The model hosts are derived from the roles at startup, so a provider's host is allowed because a human wrote it in config, a provider no role names is not reachable, and a custom provider gets no exemption from the guarded fetch wrapper. `eva status` prints the resulting host list. Detail in [01-architecture](reference/01-architecture.md) and [02-security](reference/02-security.md).
 
-**A model per role, never one global model.** `roles.chat` is eva's own reasoning, the orchestrator, and it keeps the strong model. `roles.worker` is what a sub-agent runs on, and it is cheap on purpose. A child asks for a role and never for a model: the mapping lives in config, so a cheap worker cannot promote itself, and the run row records the role and the model that actually answered.
+**A model per role, never one global model.** `roles.chat` is eva's own reasoning, the orchestrator, and it keeps the strong model. `roles.worker` is what a sub-agent runs on, and it is cheap on purpose. A child asks for a role and never for a model: the mapping lives in config, so a cheap worker cannot promote itself, and the run row records the role and the model that actually answered. Built 11 December 2026: the choice is made in the dashboard and written to a roles override file, takes effect on the next run with no restart, is refused when the provider does not declare the model, and shows up in `eva status` (VERIFICATION rows F1 to F3).
+
+**Tool names cross the provider boundary in a form every documented provider accepts.** The registry names tools with dots (`fs.read`), which OpenAI, Anthropic and DeepSeek all reject, so a name is translated to `fs__read` on the way out and back on the way in. That translation is its own inverse and is derived per call rather than remembered, because a name held in a map went stale across two runs sharing one model and produced a refusal naming a tool that was in the list it printed. Verified against OpenAI's own schema, Anthropic's docs and DeepSeek rejecting a dotted name live; **Gemini's function-name rule was not retrievable on 11 December 2026 and is not claimed** (VERIFICATION rows E1 and E2).
 
 **Caveat from the verification pass:** the AI SDK lists Bun as a supported package manager, but it publishes no Bun support statement for the SDK itself and `vercel/ai` carries open Bun-specific bugs. "The SDK runs on Bun" is therefore a test eva has to pass at M0, not a vendor promise. The fallback is [open question 19](reference/04-open-questions.md).
 
@@ -90,8 +100,6 @@ Reference: [07-integrations](reference/07-integrations.md)
 
 Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
 
-Reference: [01-architecture](reference/01-architecture.md), [03-roadmap](reference/03-roadmap.md)
-
 ## 7. On the laptop
 
 **Decided:** the runner is a systemd user unit, and the interface is the DMS launcher entry plus the local page it opens. No Electron, no separate tray app.
@@ -112,7 +120,7 @@ Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](refere
 
 ## Not covered by these seven
 
-- **Voice and the orb.** Designed in [05-presence](reference/05-presence.md), not scheduled here.
+- **Voice and the orb.** Built and behind config: voice is off in the shipped setting, so the page offers no microphone control until a recogniser exists. The Darija measurement and the orb's frame cost are still unmeasured, and [05-presence](reference/05-presence.md) is the design.
 - **Screen and pointer control on Hyprland.** Designed with a full support matrix in [06-linux-runner](reference/06-linux-runner.md), scheduled at M4.5.
 - **Build order and acceptance tests.** [03-roadmap](reference/03-roadmap.md).
 - **Hardening.** Per-command sandbox, end to end encryption to the relay, budget enforcement. M5.
@@ -124,6 +132,6 @@ Reference: [06-linux-runner](reference/06-linux-runner.md), [05-presence](refere
 
 Kept visible rather than smoothed over:
 
-- [04-open-questions](reference/04-open-questions.md) question 3 still says the web page arrives "in M2.5". The roadmap now uses M2.5 for integrations, so the page belongs to M4 with the local UI.
+- [04-open-questions](reference/04-open-questions.md) question 3 still says the web page arrives "in M2.5", which is where the roadmap now puts integrations. The question itself is answered by the build rather than by a date: the page exists, it is a full chat on loopback, and what is left of M4 is the voice measurement and the orb's frame cost, not the page arriving.
 - Section 4 says anything that spends waits for a card. No payment or purchase tool exists in the plan yet, so nothing can spend today.
 - [00-plan](reference/00-plan.md) still calls the first milestone set "v1" while the roadmap runs M0 through M5 plus M2.5 and M4.5. "v1" now means M0 to M3, and it is worth renaming once the plan stops moving.

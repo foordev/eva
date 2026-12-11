@@ -10,7 +10,7 @@ Most personal agents are a chat box with a tool list bolted on. eva is built aro
 
 Everything runs on the laptop, and nothing needs the laptop to be reachable from the internet. Keys live in the OS keyring, and the test suite runs with no key and no network.
 
-Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and M4's first half (the local page: the orb, the state stream, the approval cards, the conversation, and voice in and out behind config) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
+Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.5 (the sandbox tool), M1.6 (sub-agents, with caps that refuse), M2.5 (the keyring, `eva secret`, and the loopback dashboard that writes keys), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and M4's first half (the local page: the orb, the state stream, the approval cards, the conversation, voice in and out behind config, and the model-per-role switcher) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md), and the single source of truth for status is the Current state block in [PLAN.md](PLAN.md). Still open: M2 (the relay and the phone), M4.5 (desktop control), M5 (hardening), the voice quality measurement, and any run on a real provider key, which no test here can stand in for.
 
 ## Start here
 
