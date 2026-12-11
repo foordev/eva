@@ -37,3 +37,112 @@
 }
 [data-slot="dialog-close"]:hover { color: #c9cde6; }
 [data-slot="button"] { font-family: inherit; cursor: pointer; }
+
+/* The markdown renderer's own class strings and its one animation file live in
+   node_modules, which Tailwind does not scan by default. Both are named here so
+   an answer's headings, lists and code are the page's, not the browser's. */
+@source "../node_modules/streamdown";
+@import "streamdown/styles.css";
+
+/* The transcript's markdown, in the page's type. Written out because this page
+   does not load preflight: nothing else is going to reset a heading. */
+.response > *:first-child { margin-top: 0; }
+.response > *:last-child { margin-bottom: 0; }
+.response p { margin: 0 0 8px; }
+.response h1, .response h2, .response h3, .response h4 {
+  margin: 14px 0 6px;
+  font-weight: 500;
+  color: #eceffb;
+  letter-spacing: 0.01em;
+}
+.response h1 { font-size: 17px; }
+.response h2 { font-size: 15px; }
+.response h3 { font-size: 14px; }
+.response h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; color: #a9aecb; }
+.response ul, .response ol { margin: 0 0 8px; padding-left: 20px; }
+.response li { margin: 2px 0; }
+.response li::marker { color: #8b7bff; }
+.response strong { color: #f2f4ff; font-weight: 600; }
+.response em { color: #d9ddf3; }
+.response a { color: #a99cff; text-decoration: underline; text-underline-offset: 2px; }
+.response code {
+  font: 400 12px/1.5 ui-monospace, "SF Mono", "JetBrains Mono", monospace;
+  background: rgba(139, 123, 255, 0.12);
+  border: 1px solid rgba(139, 123, 255, 0.18);
+  padding: 1px 4px;
+  color: #cfd3ee;
+}
+/* A bare <pre> only appears outside a code block, which draws its own panel. */
+.response pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid #1e1e2c;
+}
+.response [data-streamdown="code-block-body"] pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.response pre code { background: none; border: 0; padding: 0; font-size: 12px; }
+.response blockquote {
+  margin: 8px 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid rgba(139, 123, 255, 0.4);
+  color: #a9aecb;
+}
+.response hr { border: 0; border-top: 1px solid #1e1e2c; margin: 12px 0; }
+.response table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
+.response th, .response td { border: 1px solid #1e1e2c; padding: 4px 8px; text-align: left; }
+.response th { color: #eceffb; font-weight: 500; }
+
+/* Streamdown draws a code block as a card with its own header, a copy button and
+   a download button, and those buttons came out as grey rounded blocks that read
+   as disabled, the same fault the dialog's cancel button had. The block is one
+   panel here, and the two buttons are quiet glyphs that only gain a border on
+   hover. */
+.response [data-streamdown="code-block"] {
+  margin: 10px 0;
+  border: 1px solid #1e1e2c;
+  background: rgba(255, 255, 255, 0.025);
+}
+.response [data-streamdown="code-block-header"] {
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid #1a1a26;
+  background: transparent;
+}
+.response [data-streamdown="code-block-header"] span {
+  font: 400 9.5px/1.4 ui-monospace, "SF Mono", "JetBrains Mono", monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6e7390;
+}
+.response [data-streamdown="code-block-actions"] { gap: 2px; }
+.response [data-streamdown="code-block-copy-button"],
+.response [data-streamdown="code-block-download-button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #6e7390;
+  cursor: pointer;
+}
+.response [data-streamdown="code-block-copy-button"]:hover,
+.response [data-streamdown="code-block-download-button"]:hover {
+  border-color: #2a2a3c;
+  color: #c9cde6;
+}
+.response [data-streamdown="code-block-body"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 12px;
+  max-height: none;
+}

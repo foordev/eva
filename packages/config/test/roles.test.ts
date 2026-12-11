@@ -7,6 +7,7 @@ import {
   activeModel,
   checkRoleChoice,
   declaredModels,
+  modelProblem,
   readRoleOverride,
   runtimeConfig,
   writeRoleOverride,
@@ -172,5 +173,33 @@ describe("an override file that cannot be trusted", () => {
     expect(() => writeRoleOverride(path, { chat: "/leading" })).toThrow(/not provider\/model/);
     // The refusal left the good file alone.
     expect(readRoleOverride(path).override.chat).toBe("stub/echo");
+  });
+});
+
+describe("why a role cannot answer", () => {
+  const base = (roles: Record<string, { model: string }>) =>
+    ConfigSchema.parse({
+      roles,
+      providers: {
+        stub: { kind: "stub", models: ["echo"] },
+        deepseek: { kind: "openai-compatible", baseURL: "https://api.deepseek.example", models: ["deepseek-flash"], apiKey: "env:DEEPSEEK_API_KEY" },
+      },
+    });
+
+  test("no model set names the file that should set one", () => {
+    const config = base({ worker: { model: "stub/echo" } });
+    expect(modelProblem(config, "chat")).toContain("no model is set for the chat role");
+    expect(modelProblem(config, "worker")).toBeNull();
+  });
+
+  test("a role pointed at a provider the config does not have says so", () => {
+    const config = base({ chat: { model: "ghost/model-x" } });
+    expect(modelProblem(config, "chat")).toContain('there is no provider named "ghost"');
+  });
+
+  test("a role whose provider has no key says which key is missing", () => {
+    delete process.env.DEEPSEEK_API_KEY;
+    const config = base({ chat: { model: "deepseek/deepseek-flash" } });
+    expect(modelProblem(config, "chat")).toContain("no key set for DEEPSEEK_API_KEY");
   });
 });

@@ -235,7 +235,8 @@ html, body {
 }
 .thread:empty::before { content: "no messages yet"; font: 400 11px/1 var(--mono); color: var(--dimmer); }
 /* A page whose bundles did not load must not look like an empty conversation. */
-.rail-note.override {
+.rail-note.override,
+.rail-note.model {
   margin: 8px 0 0;
   padding: 8px 10px;
   border-left: 2px solid rgba(255, 182, 72, 0.5);

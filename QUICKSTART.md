@@ -25,7 +25,15 @@ sudo pacman -S --needed gnome-keyring # the OS keyring for keys; without it eva 
 git clone https://github.com/foordev/eva.git
 cd eva
 bun install
+bun run build:ui
 ```
+
+**After every pull: `bun install`.** That is the whole step: it builds the
+page's bundles as a postinstall, and the build output is not tracked in the repo.
+`eva page` also checks before it serves, rebuilds the bundles itself when they
+are missing or older than the page sources, and refuses with one line and the
+command if that build fails. A stale bundle cannot pass for a working one, and a
+page whose scripts did not load says so instead of showing an empty conversation.
 
 If you cloned before 11 December 2026, run `git pull` first: the shipped config named model ids that no longer exist (DeepSeek's old chat name, Anthropic 4.x, OpenAI 5.x), and following it is a dead end.
 
@@ -118,5 +126,7 @@ The model ids that exist today, checked on the providers' own pages on 11 Decemb
 **`git clone` asks for a password and rejects it.** GitHub no longer accepts an account password over HTTPS. Use `gh auth login`, or a personal access token as the password.
 
 **The page answers with "stub model (echo) heard: ..." after you set a real model.** The page is still running the config it loaded at startup. Stop it and start it again, then use the new link it prints.
+
+**`eva page: the page's bundles are stale`** or **`... are not built`**, with a line after it about the build failing: `eva page` tried to rebuild them and could not, and the last line says what the build said. `bun run build:ui` on its own prints the full error; the usual causes are a missing `node_modules` (`bun install`) or no network for the one-time Tailwind CLI download.
 
 **`secrets  /home/you/.eva/secrets.enc`** instead of a keyring path: there is no Secret Service running (common on a plain Hyprland session). Keys are encrypted in that file, which is the documented fallback rather than a failure. Install `gnome-keyring` and start it if you want them in the session keyring instead.

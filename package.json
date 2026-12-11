@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "dev": "bun run apps/runner/src/index.ts chat",
     "build": "bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner",
-    "build:ui": "cd apps/ui && bun run build"
+    "build:ui": "cd apps/ui && bun run build",
+    "postinstall": "bun run build:ui"
   },
   "devDependencies": {
     "@types/bun": "latest",

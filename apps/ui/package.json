@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun build src/islands.tsx --outfile dist/page.js --target browser --format=iife --minify && bun x @tailwindcss/cli -i src/thread.css -o dist/thread.css --minify && bun run scripts/stamp.ts"
+    "build": "bun run scripts/build.ts"
   },
   "dependencies": {
     "@shadcn/react": "^0.3.1",
@@ -12,6 +12,7 @@
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "streamdown": "^2.8.2",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {

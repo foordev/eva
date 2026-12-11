@@ -15,7 +15,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } from "@eva/core";
-import { activeModel, runtimeConfig, expandHome, type EvaConfig } from "@eva/config";
+import { activeModel, modelProblem, runtimeConfig, expandHome, type EvaConfig } from "@eva/config";
+import { ensureBundle } from "./page-bundle";
 import {
   countFacts,
   deleteConversation,
@@ -134,6 +135,11 @@ export function startPage(options: PageOptions): PageHandle {
   const cardKey = randomBytes(32);
   const cardTimeoutMs = options.cardTimeoutMs ?? 60_000;
   const uiDir = options.uiDir ?? new URL("../../ui/", import.meta.url).pathname;
+  // The build output is not tracked, so it is built here when it is missing or
+  // older than the page sources, and this refuses with one line if that fails.
+  // A page that half-works is worse than one that does not start: every symptom
+  // it shows lies about its cause.
+  const bundle = ensureBundle(uiDir);
   const voice = options.voice ?? createVoice({ config: options.config });
   // Rendered speech is kept in memory just long enough to be played, and never
   // written to disk: it is the answer read out loud, not a file.
@@ -214,6 +220,9 @@ export function startPage(options: PageOptions): PageHandle {
     // Why a roles override was ignored, when one was. Silence here is how a
     // person ends up staring at a model they did not choose.
     override: runtimeConfig(options.config, options.store).error ?? null,
+    // Why the chat role has nothing to answer with, when it does not. A page that
+    // says "no model" and nothing else sends a person looking in the wrong place.
+    modelProblem: modelProblem(options.config, "chat", options.store),
     facts: countFacts(options.db),
     wakes: pendingWakes(options.db).length,
     workspace: expandHome(options.config.workspaceRoot),
@@ -375,7 +384,10 @@ export function startPage(options: PageOptions): PageHandle {
     const asset = STATIC[url.pathname];
     if (asset && request.method === "GET") {
       try {
-        const body = readFileSync(`${uiDir}${asset}`, "utf8");
+        const file = readFileSync(`${uiDir}${asset}`, "utf8");
+        // The page carries the version it belongs to, so a bundle built for
+        // another page can tell and refuse instead of half-rendering.
+        const body = asset.endsWith(".html") ? file.replaceAll("__EVA_BUNDLE_VERSION__", bundle.version) : file;
         const type = asset.endsWith(".html")
           ? "text/html; charset=utf-8"
           : asset.endsWith(".css")

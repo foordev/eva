@@ -9,6 +9,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { ChatThread, type Turn } from "./chat";
+import { refuseIsland } from "./bundle-guard";
 
 let turns: Turn[] = [];
 let rerender: (() => void) | null = null;
@@ -25,7 +26,7 @@ function Island() {
 }
 
 const slot = document.getElementById("thread");
-if (slot) {
+if (slot && !refuseIsland()) {
   createRoot(slot).render(<Island />);
   (window as unknown as { evaChat: unknown }).evaChat = {
     setTurns(next: Turn[]) {

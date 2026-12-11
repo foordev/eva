@@ -14,18 +14,35 @@
   // is a calm "no messages yet" over a broken bundle: that reads as an empty
   // chat rather than as a page that failed to load. So say it, in the thread,
   // and keep the rest of the page alive.
+  const pageVersion = document.querySelector('meta[name="eva-bundle"]')?.getAttribute("content") ?? null;
+  const scriptVersion = window.evaBundleVersion ?? null;
   const missing = ["evaChat", "evaControls", "evaDialog"].filter((name) => !window[name]);
   if (missing.length > 0) {
     const box = document.getElementById("thread");
     if (box) {
       const note = document.createElement("p");
       note.className = "island-missing";
-      note.textContent =
-        `this page's scripts did not load (${missing.join(", ")}), so the conversation cannot render. ` +
-        "build them with `bun run build:ui`, then reload.";
+      // Three different failures, three different sentences: a bundle built for
+      // another page, a bundle that never loaded, and a page older than its
+      // scripts. One message for all three is how a stale bundle stays a mystery.
+      if (scriptVersion && pageVersion && scriptVersion !== pageVersion) {
+        note.textContent =
+          `this page is the ${pageVersion.slice(0, 8)} build and its scripts are the ${scriptVersion.slice(0, 8)} build, ` +
+          "so they do not match and the scripts are not running. run `bun run build:ui`, then reload.";
+        document.body.dataset.islands = "mismatch";
+      } else if (scriptVersion && !pageVersion) {
+        note.textContent =
+          `these scripts are the ${scriptVersion.slice(0, 8)} build and this page is older than them, ` +
+          "so they are not running. pull, run `bun run build:ui`, then reload.";
+        document.body.dataset.islands = "mismatch";
+      } else {
+        note.textContent =
+          `this page's scripts did not load (${missing.join(", ")}), so the conversation cannot render. ` +
+          "build them with `bun run build:ui`, then reload.";
+        document.body.dataset.islands = "missing";
+      }
       box.append(note);
     }
-    document.body.dataset.islands = "missing";
   }
   const orb = new Orb(document.getElementById("orb"));
   const thread = document.getElementById("thread");
@@ -287,6 +304,13 @@
       overrideNote.textContent = snap.override
         ? `the roles override was ignored, so the config's model is answering: ${snap.override}`
         : "";
+      // A role with nothing to answer on says why, in the same place the
+      // override reason appears. "no model" alone sends people to the wrong file.
+      const modelNote = el("model-note");
+      if (modelNote) {
+        modelNote.hidden = !snap.modelProblem;
+        modelNote.textContent = snap.modelProblem ? `this role cannot answer: ${snap.modelProblem}` : "";
+      }
       if (snap.voice) {
         voice = snap.voice;
         // The control exists only when a recogniser does. A button that cannot

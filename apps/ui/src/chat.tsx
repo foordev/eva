@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Message, MessageContent, MessageGroup, MessageHeader } from "./message";
+import { Response } from "./response";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -29,7 +30,13 @@ export function ChatThread({ turns }: { turns: Turn[] }) {
                     <MessageHeader className="m-0 px-0 font-mono text-[9px] uppercase tracking-[0.26em] text-[#6e7390]">
                       {turn.role === "user" ? "you" : "eva"}
                     </MessageHeader>
-                    <Body text={turn.text} end={turn.role === "user"} />
+                    {turn.role === "user" ? (
+                      <UserBody text={turn.text} />
+                    ) : (
+                      <Response className="m-0 min-w-0 text-[13.5px] leading-[1.65] text-[#dfe3f4]">
+                        {turn.text}
+                      </Response>
+                    )}
                   </MessageContent>
                 </Message>
               </MessageScrollerItem>
@@ -43,36 +50,17 @@ export function ChatThread({ turns }: { turns: Turn[] }) {
 }
 
 /**
- * Plain text, with the one shape the transcript needs: blank-line paragraphs and
- * dash lists. Resets are written out because this page does not load Tailwind's
- * preflight: the page's own chrome is hand-set and a global reset would move it.
+ * What the person typed, as they typed it. Their words are not markdown: a
+ * message that says `a * b` should read as `a * b`, not turn half of it italic.
  */
-function Body({ text, end }: { text: string; end: boolean }) {
-  const blocks = text.split("\n\n");
+function UserBody({ text }: { text: string }) {
   return (
-    <MessageGroup
-      className={`m-0 min-w-0 gap-2 text-[13.5px] leading-[1.65] ${end ? "items-end text-right" : ""}`}
-    >
-      {blocks.map((block, index) => {
-        const lines = block.split("\n");
-        const isList = lines.length > 1 && lines.every((line) => line.startsWith("- "));
-        if (!isList) {
-          return (
-            <p key={index} className="m-0 whitespace-pre-wrap break-words text-[#dfe3f4]">
-              {block}
-            </p>
-          );
-        }
-        return (
-          <ul key={index} className="m-0 flex list-none flex-col gap-1 p-0">
-            {lines.map((line, i) => (
-              <li key={i} className="m-0 p-0 text-[#dfe3f4]">
-                {line.slice(2)}
-              </li>
-            ))}
-          </ul>
-        );
-      })}
+    <MessageGroup className="m-0 min-w-0 items-end gap-2 text-[13.5px] leading-[1.65] text-right">
+      {text.split("\n\n").map((block, index) => (
+        <p key={index} className="m-0 whitespace-pre-wrap break-words text-[#dfe3f4]">
+          {block}
+        </p>
+      ))}
     </MessageGroup>
   );
 }

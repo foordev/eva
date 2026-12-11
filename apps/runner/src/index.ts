@@ -292,13 +292,21 @@ async function main(): Promise<number> {
 
   if (command === "page") {
     const port = Number(rest[0] ?? 7789);
-    const page = startPage({
-      config,
-      db,
-      ...(store ? { store } : {}),
-      policy,
-      port: Number.isFinite(port) ? port : 7789,
-    });
+    let page: ReturnType<typeof startPage>;
+    try {
+      page = startPage({
+        config,
+        db,
+        ...(store ? { store } : {}),
+        policy,
+        port: Number.isFinite(port) ? port : 7789,
+      });
+    } catch (error) {
+      // One line, the reason, and the command that fixes it. No stack: this is
+      // the state a pull leaves behind, not a crash.
+      console.error(`eva page: ${(error as Error).message}`);
+      return 1;
+    }
     console.log(`eva page  ${page.url}`);
     console.log(`  loopback only, one session token, and the token is in the link above`);
     console.log(`  ctrl-c to stop`);

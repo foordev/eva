@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema, writeRoleOverride } from "@eva/config";
@@ -12,6 +12,7 @@ import {
 } from "@eva/memory";
 import type { PolicyContext } from "@eva/tools";
 import { startPage, type PageHandle } from "../src/page";
+import { ensureBundle } from "../src/page-bundle";
 
 const config = ConfigSchema.parse({
   roles: { chat: { model: "stub/echo" }, worker: { model: "stub/echo" } },
@@ -288,5 +289,73 @@ describe("deleting a chat", () => {
     expect(after.conversations.map((chat) => chat.id)).not.toContain(conversationId);
     // The fact survives: what eva learned is not the chat it learned it in.
     expect(countFacts(db)).toBe(1);
+  });
+});
+
+describe("the page's build", () => {
+  const uiDir = join(import.meta.dir, "../../ui");
+
+  test("a built page is served as it stands, without rebuilding", () => {
+    const ready = ensureBundle(uiDir);
+    expect(ready.built).toBe(false);
+    expect(ready.version).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  test("a missing bundle is built before it is served", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-rebuild-"));
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src", "island.tsx"), "export const a = 1;\n");
+    // A build script that does what the real one does: version from the sources,
+    // baked into the bundle, recorded next to it.
+    writeFileSync(
+      join(dir, "build.ts"),
+      [
+        `import { sourceHashes, versionOf } from ${JSON.stringify(join(uiDir, "bundle.ts"))};`,
+        `const root = new URL(".", import.meta.url).pathname;`,
+        `const version = versionOf(sourceHashes(root));`,
+        `await Bun.write(root + "dist/page.js", version);`,
+        `await Bun.write(root + "dist/thread.css", "");`,
+        `await Bun.write(root + "dist/build.json", JSON.stringify({ version, sources: sourceHashes(root) }));`,
+      ].join("\n"),
+    );
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "t", scripts: { build: "bun run build.ts" } }));
+    const ready = ensureBundle(dir);
+    expect(ready.built).toBe(true);
+    expect(readFileSync(join(dir, "dist", "page.js"), "utf8")).toBe(ready.version);
+  });
+
+  test("the page carries the version of the bundles it is serving", async () => {
+    const stamp = JSON.parse(readFileSync(join(uiDir, "dist/build.json"), "utf8")) as { version: string };
+    const handle = open();
+    const html = await (await fetch(`http://127.0.0.1:${handle.port}/`)).text();
+    expect(html).toContain(`<meta name="eva-bundle" content="${stamp.version}">`);
+    // The placeholder is never served as-is: an unfilled one would make every
+    // bundle look like a mismatch.
+    expect(html).not.toContain("__EVA_BUNDLE_VERSION__");
+  });
+
+  test("rebuilds a stale page, and refuses with one line only when the build fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-stale-"));
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    for (const name of ["page.js", "thread.css"]) writeFileSync(join(dir, "dist", name), "");
+    writeFileSync(join(dir, "page.html"), "<html></html>");
+    writeFileSync(
+      join(dir, "dist", "build.json"),
+      JSON.stringify({ version: "0000stale", sources: {} }),
+    );
+    expect(() => startPage({ config, db: openDatabase(":memory:"), policy, port: 0, uiDir: dir })).toThrow(
+      /stale: apps\/ui\/src changed after they were built/,
+    );
+    expect(() => startPage({ config, db: openDatabase(":memory:"), policy, port: 0, uiDir: dir })).toThrow(
+      /bun run build:ui/,
+    );
+  });
+
+  test("rebuilds a page with no bundles at all, and says which command if it cannot", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-nobundle-"));
+    expect(() => startPage({ config, db: openDatabase(":memory:"), policy, port: 0, uiDir: dir })).toThrow(
+      /run `bun run build:ui`, then start again/,
+    );
   });
 });

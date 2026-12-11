@@ -183,6 +183,28 @@ export function runtimeConfig(config: EvaConfig, store?: SecretSource): RuntimeC
   };
 }
 
+/**
+ * Why a role cannot answer, in one sentence, or null when it can.
+ *
+ * `activeModel` says what the role is set to. This says what is wrong with it:
+ * nothing set, a provider the config does not declare, or a provider with no key.
+ * The page shows this next to "no model", because a state that names no cause is
+ * a state that sends someone to the wrong file.
+ */
+export function modelProblem(config: EvaConfig, role: RoleName, store?: SecretSource): string | null {
+  const effective = runtimeConfig(config, store).config;
+  const ref = effective.roles[role]?.model?.trim() ?? "";
+  if (!ref) {
+    return `no model is set for the ${role} role: eva.config.ts has none for it and no override is in force`;
+  }
+  const slash = ref.indexOf("/");
+  const provider = slash === -1 ? ref : ref.slice(0, slash);
+  const model = slash === -1 ? "" : ref.slice(slash + 1);
+  const check = checkRoleChoice(config, { provider, model }, store);
+  if (!check.ok) return `the ${role} role is set to ${ref}, but ${check.reason}`;
+  return null;
+}
+
 /** The model a role is actually on, for status and for the page's telemetry. */
 export function activeModel(config: EvaConfig, role: RoleName, store?: SecretSource): string {
   return runtimeConfig(config, store).config.roles[role]?.model ?? "no model";

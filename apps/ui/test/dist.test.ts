@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { sourceHashes } from "../scripts/stamp";
+import { sourceHashes, versionOf } from "../bundle";
 
 const root = join(import.meta.dir, "..");
 
@@ -20,11 +20,19 @@ describe("the bundles the page serves", () => {
     expect(missing).toEqual([]);
   });
 
+  test("the bundle carries the version the page will be served with", () => {
+    const stamp = JSON.parse(readFileSync(join(root, "dist", "build.json"), "utf8")) as { version: string };
+    // The page compares these two at load time and refuses to run a mismatch, so
+    // a bundle rebuilt without the stamp (or the reverse) has to fail here first.
+    expect(readFileSync(join(root, "dist", "page.js"), "utf8")).toContain(stamp.version);
+    expect(versionOf(sourceHashes(root))).toBe(stamp.version);
+  });
+
   test("the bundles match the sources they were built from", () => {
     const stampPath = join(root, "dist", "build.json");
     expect(existsSync(stampPath)).toBe(true);
     const stamp = JSON.parse(readFileSync(stampPath, "utf8")) as { sources: Record<string, string> };
     // Recompute rather than trust the stamp: this is the drift check.
-    expect(sourceHashes()).toEqual(stamp.sources);
+    expect(sourceHashes(root)).toEqual(stamp.sources);
   });
 });

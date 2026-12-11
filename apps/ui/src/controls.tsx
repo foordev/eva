@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "./button";
 import { Input } from "./input";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card";
+import { refuseIsland } from "./bundle-guard";
 
 export type Approval = {
   id: string;
@@ -133,10 +134,11 @@ function ApprovalCard() {
 
 const composerSlot = document.getElementById("composer");
 const cardSlot = document.getElementById("card-slot");
-if (composerSlot) createRoot(composerSlot).render(<Composer />);
-if (cardSlot) createRoot(cardSlot).render(<ApprovalCard />);
+if (!refuseIsland()) {
+  if (composerSlot) createRoot(composerSlot).render(<Composer />);
+  if (cardSlot) createRoot(cardSlot).render(<ApprovalCard />);
 
-(window as unknown as { evaControls: unknown }).evaControls = {
+  (window as unknown as { evaControls: unknown }).evaControls = {
   onSend(fn: (text: string) => void) {
     sink.onSend = fn;
   },
@@ -148,3 +150,4 @@ if (cardSlot) createRoot(cardSlot).render(<ApprovalCard />);
     notify();
   },
 };
+}

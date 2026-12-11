@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <title>eva</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Replaced by the runner with the version it is serving. A bundle built for
+     another page refuses to run, and says which command fixes it. -->
+<meta name="eva-bundle" content="__EVA_BUNDLE_VERSION__">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/thread.css">
 </head>
@@ -55,6 +58,7 @@
       <dt>clock</dt><dd id="t-clock">-</dd>
     </dl>
     <p class="rail-note override" id="override-note" hidden></p>
+    <p class="rail-note model" id="model-note" hidden></p>
     <div class="rail-title"><span>keys</span></div>
     <p class="rail-note">the dashboard writes keys at <span class="mono">eva ui</span>. this page has no key entry, and no route that could approve anything but a card it minted.</p>
   </aside>

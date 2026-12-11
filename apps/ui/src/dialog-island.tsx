@@ -10,6 +10,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog";
 import { Button } from "./button";
+import { refuseIsland } from "./bundle-guard";
 
 export type Ask = {
   kind?: string;
@@ -106,11 +107,12 @@ function Host() {
   );
 }
 
-const host = document.createElement("div");
-document.body.append(host);
-createRoot(host).render(<Host />);
+if (!refuseIsland()) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  createRoot(host).render(<Host />);
 
-(window as unknown as { evaDialog: unknown }).evaDialog = {
+  (window as unknown as { evaDialog: unknown }).evaDialog = {
   show(ask: Ask): Promise<boolean | undefined> {
     // A second question replaces the first: the page asks one thing at a time.
     if (answer) settle(undefined);
@@ -134,3 +136,4 @@ createRoot(host).render(<Host />);
     return current !== null;
   },
 };
+}

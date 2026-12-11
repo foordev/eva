@@ -1,6 +1,7 @@
 node_modules/
 .pnpm-store/
-/dist/  # the compiled binary; apps/ui/dist is committed on purpose
+/dist/            # the compiled runner binary
+apps/ui/dist/     # the page's build output: `bun install` builds it, the runner rebuilds it when stale
 build/
 out/
 .next/

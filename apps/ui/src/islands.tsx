@@ -6,6 +6,7 @@
  * in the repo. Each module mounts itself into its own element, so importing them
  * in order is all this file has to do.
  */
+import "./bundle-guard";
 import "./thread";
 import "./dialog-island";
 import "./controls";

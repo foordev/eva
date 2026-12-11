@@ -27,7 +27,8 @@ and not used.
 
 ```
 bun install
-bun test                 # 129 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
+bun run build:ui         # the page's bundles; bun install already runs this, and eva page rebuilds them when stale
+bun test                 # 176 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
