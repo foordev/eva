@@ -99,9 +99,9 @@ Google Workspace is the one with the awkward history (OAuth verification), and i
 
 ## 15. Which Google account is eva?
 
-The personal-mode OAuth client is tied to one Google account, so this is a real choice rather than a detail. `foor.support@gmail.com` is the account already connected here.
+The personal-mode OAuth client is tied to one Google account, so this is a real choice rather than a detail. `the address on his GitHub account` is the account already connected here.
 
-**Default: `foor.support@gmail.com`, and the registry records it next to the scopes so a second account later is a visible addition, not a silent one.**
+**Default: `the address on his GitHub account`, and the registry records it next to the scopes so a second account later is a visible addition, not a silent one.**
 
 ## 16. May eva ever send mail without me reading it first?
 

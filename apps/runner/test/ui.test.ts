@@ -31,13 +31,13 @@ describe("the dashboard", () => {
   test("lists names and whether they are set, and never a value", async () => {
     const { store, handle } = ui();
     const base = handle.url.replace(/#.*$/, "");
-    store.set("OPENAI_API_KEY", "sk-live-do-not-leak");
+    store.set("OPENAI_API_KEY", "sk-test-do-not-leak");
     const response = await fetch(`${base}api/secrets`, {
       headers: { "x-eva-session": handle.token },
     });
     const text = await response.text();
     expect(response.status).toBe(200);
-    expect(text).not.toContain("sk-live-do-not-leak");
+    expect(text).not.toContain("sk-test-do-not-leak");
     const body = JSON.parse(text) as { secrets: Array<{ name: string; set: boolean }> };
     expect(body.secrets).toEqual([{ name: "OPENAI_API_KEY", set: true }]);
     handle.stop();

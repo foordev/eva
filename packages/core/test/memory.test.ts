@@ -286,7 +286,7 @@ describe("the memory and wake tools, as the model reaches them", () => {
   test("forgetting by phrase reports what it removed", async () => {
     const { db, handlers } = setup();
     await handlers["memory.remember"]!({ text: "hates being asked for screenshots" });
-    await handlers["memory.remember"]!({ text: "lives in Casablanca" });
+    await handlers["memory.remember"]!({ text: "lives in Lisbon" });
     const result = (await handlers["memory.forget"]!({ match: "screenshots" })) as { removed: number };
     expect(result.removed).toBe(1);
     expect(listFacts(db)).toHaveLength(1);

@@ -1,6 +1,14 @@
 # eva
 
-A personal AI agent that runs on my laptop and answers from anywhere: any model, real access to the machine, my accounts, and an approval before anything goes out as me.
+A personal AI agent that runs on my laptop, with real access to the machine, tools that are tiered by risk, and an approval card before anything happens as me.
+
+Most personal agents are a chat box with a tool list bolted on. eva is built around three things I could not find together anywhere:
+
+- **An approval gate the model cannot talk its way past.** The model proposes and a policy engine decides. Deny beats ask beats auto, nothing the model says can raise its own permissions, and the files that define those rules cannot be written by a tool at all.
+- **Memory and a clock.** Facts in SQLite with a readable copy on disk you can diff and delete, a rolling summary so a long conversation costs about what a short one does, and wakes that fire on their own through the same path as anything I type.
+- **A local page that shows the truth.** A state-driven presence, where `waiting_approval` is one of the states, so it cannot sit there looking calm while it is blocked on a question. The page can show an approval and can never give one.
+
+Everything runs on the laptop, and nothing needs the laptop to be reachable from the internet. Keys live in the OS keyring, and the test suite runs with no key and no network.
 
 Status: **backbone built**. M0 (skeleton, config, model layer), M1 (tool loop, approval tiers, CLI), M1.6 (sub-agents, with caps that refuse), M3 (memory and the clock: facts, a rolling summary, wakes that fire on their own) and M4's first half (the local page: the orb, the state stream, the approval cards, the conversation, and voice in and out behind config) are in the repo with passing tests. What is proven and what is only built is in [VERIFICATION.md](VERIFICATION.md); everything past M3 is still plan, in [PLAN.md](PLAN.md).
 
@@ -177,3 +185,7 @@ CachyOS (Arch family), Hyprland with DankMaterialShell on Wayland, Bun and TypeS
 2. **No shell the agent cannot be stopped from.** Every dangerous call is inside an allowlist or waits for an approval. Deny beats ask beats auto.
 3. **Local-first.** Memory, transcripts and machine access stay on the laptop. The relay carries messages in flight and keeps nothing.
 4. **The model proposes, the policy engine decides.** Nothing the model says can raise its own permissions.
+
+## License
+
+MIT, in [LICENSE](LICENSE). Use it, fork it, learn from it. If you find a hole in the approval model, an issue is more useful to me than a patch.

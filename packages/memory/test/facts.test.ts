@@ -47,7 +47,7 @@ describe("what eva knows about him", () => {
 
   test("a query with nothing to match finds nothing rather than everything", () => {
     const db = openDatabase(":memory:");
-    rememberFact(db, { kind: "about", text: "Lives in Casablanca." });
+    rememberFact(db, { kind: "about", text: "Lives in Lisbon." });
     expect(searchFacts(db, "!!!")).toEqual([]);
     expect(searchFacts(db, "")).toEqual([]);
   });
@@ -65,7 +65,7 @@ describe("what eva knows about him", () => {
 
   test("forgetting by phrase removes the matching facts and leaves the rest", () => {
     const db = openDatabase(":memory:");
-    const keep = rememberFact(db, { kind: "about", text: "Lives in Casablanca." });
+    const keep = rememberFact(db, { kind: "about", text: "Lives in Lisbon." });
     rememberFact(db, { kind: "preference", text: "Hates being asked for screenshots." });
     expect(forgetMatching(db, "screenshots")).toBe(1);
     expect(countFacts(db)).toBe(1);
@@ -76,9 +76,9 @@ describe("what eva knows about him", () => {
 
   test("the markdown copy is rendered from the rows, not written twice", () => {
     const db = openDatabase(":memory:");
-    rememberFact(db, { kind: "about", text: "Lives in Casablanca." });
+    rememberFact(db, { kind: "about", text: "Lives in Lisbon." });
     rememberFact(db, { kind: "preference", text: "Prefers short answers with no filler." });
-    rememberFact(db, { kind: "person", text: "Moad builds eva on his laptop." });
+    rememberFact(db, { kind: "person", text: "Sam builds eva on his laptop." });
     const dir = knowledgeDir();
     const written = renderKnowledge(db, dir);
     expect(written).toHaveLength(3);
