@@ -53,7 +53,7 @@
 
   let seq = 0;
   let state = "offline";
-  let card = null;
+  let cards = [];
   let lastSeen = 0;
   let connected = false;
   let streaming = null;
@@ -104,6 +104,12 @@
   // the stream and the chrome; the components keep the list and the scrolling.
   const chat = () => window.evaChat;
   let turnId = 0;
+  function addNote(text) {
+    const id = `turn-${(turnId += 1)}`;
+    chat()?.append({ id, role: "note", text });
+    return id;
+  }
+
   function addMessage(role, text) {
     const id = `turn-${(turnId += 1)}`;
     chat()?.append({ id, role: role === "user" ? "user" : "assistant", text });
@@ -111,29 +117,29 @@
     return id;
   }
 
-  // The card is shadcn's Card, mounted by src/controls.tsx. This function only
-  // says which card is on screen; the decision goes back over the same route it
-  // always did, with the id and hash the runner minted.
-  function renderCard() {
+  // The cards are shadcn's Card, mounted by src/controls.tsx. This function only
+  // says which cards are on screen; each decision goes back over the same route
+  // it always did, with the id and hash the runner minted for that card. One
+  // step can ask for several tools, so this is a list and not a single card.
+  function renderCards() {
     // The section only exists when there is something to decide: an empty
     // "needs you" is the same lie as a calm orb over a blocked run.
-    document.getElementById("needs").hidden = !card;
-    window.evaControls?.setCard(
-      card
-        ? {
-            id: card.id,
-            tool: card.tool,
-            tier: card.tier,
-            reason: card.reason,
-            input: card.input,
-            rule: card.rule,
-            job: card.job ?? null,
-          }
-        : null,
+    document.getElementById("needs").hidden = cards.length === 0;
+    window.evaControls?.setCards(
+      cards.map((card) => ({
+        id: card.id,
+        tool: card.tool,
+        tier: card.tier,
+        reason: card.reason,
+        input: card.input,
+        rule: card.rule,
+        job: card.job ?? null,
+      })),
     );
   }
 
-  window.evaControls?.onDecide(async (decision) => {
+  window.evaControls?.onDecide(async (id, decision) => {
+    const card = cards.find((entry) => entry.id === id);
     if (!card) return;
     await fetch("/api/decision", {
       method: "POST",
@@ -286,8 +292,8 @@
       } else {
         closeWaiting();
       }
-      card = snap.card;
-      renderCard();
+      cards = snap.cards ?? (snap.card ? [snap.card] : []);
+      renderCards();
       renderChats(snap.conversations);
       el("t-run").textContent = snap.runId ? snap.runId.slice(0, 14) : "none";
       if (snap.model) {
@@ -332,14 +338,14 @@
     }
 
     if (event.type === "card") {
-      card = event.card;
-      renderCard();
+      cards = [...cards.filter((entry) => entry.id !== event.card.id), event.card];
+      renderCards();
       return;
     }
 
     if (event.type === "card-cleared") {
-      card = null;
-      renderCard();
+      cards = cards.filter((entry) => entry.id !== event.id);
+      renderCards();
       return;
     }
 
@@ -373,9 +379,20 @@
           text: event.error,
           confirmLabel: "dismiss",
         });
+      } else if (event.stoppedBy === "steps") {
+        // The turn hit its step ceiling with work still on the table. Saying so
+        // is the difference between a policy and an agent that died mid-sentence.
+        addNote(`stopped at the step ceiling (${event.maxSteps ?? "?"} steps) before it finished`);
+      } else if (event.stoppedBy === "budget") {
+        addNote("stopped at the budget ceiling before it finished");
       } else if (lastAnswer && voice.tts) {
         void speak(lastAnswer);
       }
+      return;
+    }
+
+    if (event.type === "note") {
+      addNote(event.text);
       return;
     }
 

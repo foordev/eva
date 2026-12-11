@@ -258,5 +258,16 @@
 .msg-panel table { background: rgba(0, 0, 0, 0.14); }
 .msg-panel blockquote { margin: 8px 0; }
 
+/* A line the page says about the run, not a message from anyone: no label, no
+ * panel, the muted ink. It is what keeps a run that stopped at a ceiling from
+ * looking like an agent that died mid-sentence. */
+.msg-note {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #B9ACB2;
+}
+
 /* The approval card is the loudest thing on this page and must stay that way: a
  * message panel never takes the card's accent edge, its weight or its colour. */

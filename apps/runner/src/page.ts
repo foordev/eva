@@ -82,6 +82,8 @@ type Snapshot = {
   state: UiState;
   runId: string | null;
   card: Card | null;
+  /** Every card waiting for a decision, oldest first. */
+  cards: Card[];
   runs: Array<Record<string, unknown>>;
   conversations: Array<{
     id: string;
@@ -153,11 +155,20 @@ export function startPage(options: PageOptions): PageHandle {
   /** The wait in progress, if any, so a page opened mid-wait can show it. */
   let waiting: { provider: string; askedMs: number; waitMs: number; attempt: number; attempts: number; until: number } | null = null;
   let runId: string | null = null;
-  let card: Card | null = null;
+  /**
+   * Every card waiting for a decision, by id. One step can ask for several tools
+   * at once: a model may call three tools in a single message, and the SDK runs
+   * them together. With a single slot the second card overwrote the first, the
+   * first call's promise was dropped with it, and the run waited forever on a
+   * card that was no longer on screen. That is the run that "just stopped".
+   */
+  const cards = new Map<string, Card>();
   const transcript: Array<{ role: string; content: string; created_at: string }> = [];
   const clients = new Set<(chunk: string) => void>();
-  let pending: { id: string; resolve: (approved: boolean) => void; timer: ReturnType<typeof setTimeout> } | null =
-    null;
+  const pending = new Map<
+    string,
+    { resolve: (answer: { approved: boolean; by: string }) => void; timer: ReturnType<typeof setTimeout> }
+  >();
   let currentRun: AbortController | null = null;
   let conversationInFlight: string | null = null;
   /**
@@ -207,7 +218,8 @@ export function startPage(options: PageOptions): PageHandle {
     error: lastError,
     state,
     runId,
-    card,
+    card: cards.values().next().value ?? null,
+    cards: [...cards.values()],
     runs: runsSummary(options.db, 6) as Array<Record<string, unknown>>,
     conversations: recentConversations(options.db, 8),
     transcript: transcript.slice(-40),
@@ -247,6 +259,26 @@ export function startPage(options: PageOptions): PageHandle {
       .digest("hex");
 
   /**
+   * Answer one card and let its tool call go. The run is still in flight while a
+   * card is open, so the state only goes back to work once nothing is waiting:
+   * a denial answers one tool call, it does not end the turn.
+   */
+  const settle = (id: string, approved: boolean, by: string): boolean => {
+    const entry = pending.get(id);
+    if (!entry) return false;
+    clearTimeout(entry.timer);
+    pending.delete(id);
+    cards.delete(id);
+    send({ type: "card-cleared", id });
+    setState(
+      cards.size > 0 ? "waiting_approval" : approved ? "acting" : "thinking",
+      cards.size > 0 ? `${cards.size} more waiting for you` : undefined,
+    );
+    entry.resolve({ approved, by });
+    return true;
+  };
+
+  /**
    * The approver handed to the agent. It mints a card, sends it, and waits for
    * a decision that carries the hash. No decision inside the timeout is a deny:
    * a card left open is not consent.
@@ -265,23 +297,17 @@ export function startPage(options: PageOptions): PageHandle {
       ...(request.job ? { job: request.job } : {}),
       expiresAt,
     };
-    card = { ...unsigned, hash: hashCard(unsigned) };
-    setState("waiting_approval", `${request.tool} needs a decision`);
-    send({ type: "card", card });
+    const minted: Card = { ...unsigned, hash: hashCard(unsigned) };
+    cards.set(id, minted);
+    setState(
+      "waiting_approval",
+      cards.size > 1 ? `${cards.size} tools need a decision` : `${request.tool} needs a decision`,
+    );
+    send({ type: "card", card: minted });
 
     return new Promise((resolve) => {
-      const finish = (approved: boolean, by: string) => {
-        if (pending?.id === id) {
-          clearTimeout(pending.timer);
-          pending = null;
-        }
-        card = null;
-        send({ type: "card-cleared", id });
-        setState(approved ? "acting" : "idle");
-        resolve({ approved, by });
-      };
-      const timer = setTimeout(() => finish(false, "ui:timeout"), cardTimeoutMs);
-      pending = { id, resolve: (approved) => finish(approved, "ui:keyboard"), timer };
+      const timer = setTimeout(() => settle(id, false, "ui:timeout"), cardTimeoutMs);
+      pending.set(id, { resolve, timer });
     });
   };
 
@@ -308,6 +334,11 @@ export function startPage(options: PageOptions): PageHandle {
               setState(event.phase === "start" ? "acting" : "thinking", event.tool);
             }
             if (event.type === "fallback") setState("thinking", `fallback to ${event.to}`);
+            // A denied tool call is not an ending: the run carries on with the
+            // model told no. The transcript says so once, in the page's voice.
+            if (event.type === "tool" && event.status === "denied") {
+              send({ type: "note", text: `${event.tool} was denied (${event.rule}), so nothing ran` });
+            }
             if (event.type === "waiting") {
               // A provider asked for time. Say so, and say how long, because a
               // run that is silently asleep looks exactly like a run that hung.
@@ -345,7 +376,12 @@ export function startPage(options: PageOptions): PageHandle {
         content: result.text,
         created_at: new Date().toISOString(),
       });
-      send({ type: "message-end", runId: result.runId, stoppedBy: result.stoppedBy });
+      send({
+        type: "message-end",
+        runId: result.runId,
+        stoppedBy: result.stoppedBy,
+        maxSteps: options.config.loop.maxSteps,
+      });
       setState("idle");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -356,6 +392,9 @@ export function startPage(options: PageOptions): PageHandle {
       setState("error", message);
     } finally {
       currentRun = null;
+      // A run that ends with a card still open must not leave it on screen: its
+      // tool call is gone, so the card would be a button that answers nobody.
+      for (const id of [...pending.keys()]) settle(id, false, "run:ended");
       send({ type: "chats", chats: recentConversations(options.db, 8) });
     }
   };
@@ -365,13 +404,16 @@ export function startPage(options: PageOptions): PageHandle {
     const hash = typeof body.hash === "string" ? body.hash : "";
     const decision = body.decision === "allow" ? "allow" : body.decision === "deny" ? "deny" : "";
     if (!id || !hash || !decision) return json({ error: "bad request" }, 400);
-    if (!card || card.id !== id) return json({ error: "no such card" }, 409);
-    if (Date.now() > card.expiresAt) return json({ error: "card expired" }, 409);
-    const a = Buffer.from(card.hash, "utf8");
+    const waiting = cards.get(id);
+    if (!waiting) return json({ error: "no such card" }, 409);
+    const a = Buffer.from(waiting.hash, "utf8");
     const b = Buffer.from(hash, "utf8");
     if (a.length !== b.length || !timingSafeEqual(a, b)) return json({ error: "hash" }, 403);
-    if (!pending) return json({ error: "nothing is waiting" }, 409);
-    pending.resolve(decision === "allow");
+    if (Date.now() > waiting.expiresAt) {
+      settle(id, false, "ui:expired");
+      return json({ error: "card expired" }, 409);
+    }
+    settle(id, decision === "allow", "ui:keyboard");
     return json({ id, decision });
   };
 

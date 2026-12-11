@@ -359,3 +359,100 @@ describe("the page's build", () => {
     );
   });
 });
+
+/**
+ * The bug he hit: a step that needs three tools raises three cards at once, and
+ * with a single card slot the second overwrote the first, whose promise was then
+ * dropped and the run waited forever on a card nobody could answer. The turn has
+ * to answer the question after every card is allowed.
+ */
+describe("several cards in one step", () => {
+  const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+    `data: ${JSON.stringify({
+      id: "c1",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: "loop",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    })}\n\n`;
+
+  test("all three can be allowed, and the turn still answers", async () => {
+    let modelCalls = 0;
+    const loop = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        if (!request.url.includes("/chat/completions")) {
+          return Response.json({ data: [{ id: "loop" }] });
+        }
+        modelCalls += 1;
+        const body = (await request.json()) as { messages?: Array<{ role: string }> };
+        const toolResults = (body.messages ?? []).filter((message) => message.role === "tool").length;
+        const paths = ["/etc/os-release", "/etc/hostname", "/etc/hosts"];
+        let text: string;
+        if (toolResults < 3) {
+          text =
+            chunk({
+              role: "assistant",
+              tool_calls: paths.map((path, index) => ({
+                index,
+                id: `call_${index}`,
+                type: "function",
+                function: { name: "fs__read", arguments: JSON.stringify({ path }) },
+              })),
+            }, null) + chunk({}, "tool_calls");
+        } else {
+          text =
+            chunk({ role: "assistant", content: "A weather tool is one file: a definition and a run function." }, null) +
+            chunk({}, "stop");
+        }
+        return new Response(`${text}data: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    process.env.LOCAL_TOOLS_KEY = "test-key";
+    const localConfig = ConfigSchema.parse({
+      roles: { chat: { model: "local-tools/loop" }, worker: { model: "local-tools/loop" } },
+      workspaceRoot: "/tmp/eva-page-ws",
+      providers: {
+        "local-tools": {
+          baseURL: `http://127.0.0.1:${loop.port}/v1`,
+          kind: "openai-compatible",
+          models: ["loop"],
+          keys: ["LOCAL_TOOLS_KEY"],
+        },
+      },
+    });
+    page = startPage({ config: localConfig, db: openDatabase(":memory:"), policy, port: 0, cardTimeoutMs: 20_000 });
+    const handle = page;
+
+    const sent = await post(handle, "/api/message", { text: "how do I add a weather tool?" });
+    expect(sent.status).toBe(200);
+
+    const allowed = new Set<string>();
+    let snapshot = (await (await get(handle, "/api/state")).json()) as {
+      state: string;
+      cards: Array<{ id: string; hash: string }>;
+      transcript: Array<{ role: string; content: string }>;
+    };
+    for (let tick = 0; tick < 200; tick += 1) {
+      snapshot = (await (await get(handle, "/api/state")).json()) as typeof snapshot;
+      for (const card of snapshot.cards ?? []) {
+        if (allowed.has(card.id)) continue;
+        allowed.add(card.id);
+        const answer = await post(handle, "/api/decision", { id: card.id, hash: card.hash, decision: "allow" });
+        expect(answer.status).toBe(200);
+      }
+      if (snapshot.state === "idle" && snapshot.transcript.some((turn) => turn.role === "assistant")) break;
+      await Bun.sleep(50);
+    }
+
+    // Three tools, three cards, and the turn went back to the model afterwards.
+    expect(allowed.size).toBe(3);
+    expect(modelCalls).toBe(2);
+    const answer = snapshot.transcript.filter((turn) => turn.role === "assistant").at(-1)?.content ?? "";
+    expect(answer).toContain("A weather tool is one file");
+    expect(handle.state()).toBe("idle");
+    loop.stop(true);
+  }, 30_000);
+});

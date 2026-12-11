@@ -22,11 +22,12 @@ export type Approval = {
 
 type Sink = {
   onSend: ((text: string) => void) | null;
-  onDecide: ((decision: "allow" | "deny") => void) | null;
+  /** One decision names the card it answers: several can be open at once. */
+  onDecide: ((id: string, decision: "allow" | "deny") => void) | null;
 };
 
 const sink: Sink = { onSend: null, onDecide: null };
-let card: Approval | null = null;
+let cards: Approval[] = [];
 let bump: (() => void) | null = null;
 const notify = () => bump?.();
 
@@ -73,20 +74,34 @@ function Composer() {
   );
 }
 
-function ApprovalCard() {
+/**
+ * The cards waiting for a decision. A single step can ask for several tools at
+ * once, so this is a list: one card per tool call, each answered on its own, and
+ * answering one does not touch the others.
+ */
+function ApprovalCards() {
   const [, force] = React.useReducer((n: number) => n + 1, 0);
-  const [decided, setDecided] = React.useState<null | "allow" | "deny">(null);
   React.useEffect(() => {
     bump = () => force();
     return () => {
       bump = null;
     };
   }, []);
-  React.useEffect(() => setDecided(null), [card?.id]);
-  if (!card) return null;
+  if (cards.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {cards.map((card) => (
+        <ApprovalCard key={card.id} card={card} />
+      ))}
+    </div>
+  );
+}
+
+function ApprovalCard({ card }: { card: Approval }) {
+  const [decided, setDecided] = React.useState<null | "allow" | "deny">(null);
   const decide = (decision: "allow" | "deny") => {
     setDecided(decision);
-    sink.onDecide?.(decision);
+    sink.onDecide?.(card.id, decision);
   };
   return (
     <Card className="gap-3 border-[#4A3D43] bg-[#232323] py-4 text-[#F3F4F4] ring-0">
@@ -136,17 +151,17 @@ const composerSlot = document.getElementById("composer");
 const cardSlot = document.getElementById("card-slot");
 if (!refuseIsland()) {
   if (composerSlot) createRoot(composerSlot).render(<Composer />);
-  if (cardSlot) createRoot(cardSlot).render(<ApprovalCard />);
+  if (cardSlot) createRoot(cardSlot).render(<ApprovalCards />);
 
   (window as unknown as { evaControls: unknown }).evaControls = {
   onSend(fn: (text: string) => void) {
     sink.onSend = fn;
   },
-  onDecide(fn: (decision: "allow" | "deny") => void) {
+  onDecide(fn: (id: string, decision: "allow" | "deny") => void) {
     sink.onDecide = fn;
   },
-  setCard(next: Approval | null) {
-    card = next;
+  setCards(next: Approval[]) {
+    cards = next;
     notify();
   },
 };
