@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun build src/thread.tsx --outfile dist/thread.js --target browser --format=iife --minify && bun build src/dialog-island.tsx --outfile dist/dialog.js --target browser --format=iife --minify && bun build src/main.tsx --outfile dist/ui-next.js --target browser --format=iife --minify && bun x @tailwindcss/cli -i src/thread.css -o dist/thread.css --minify && bun x @tailwindcss/cli -i src/theme.css -o dist/ui-next.css --minify"
+    "build": "bun build src/thread.tsx --outfile dist/thread.js --target browser --format=iife --minify && bun build src/dialog-island.tsx --outfile dist/dialog.js --target browser --format=iife --minify && bun build src/controls.tsx --outfile dist/controls.js --target browser --format=iife --minify && bun build src/main.tsx --outfile dist/ui-next.js --target browser --format=iife --minify && bun x @tailwindcss/cli -i src/thread.css -o dist/thread.css --minify && bun x @tailwindcss/cli -i src/theme.css -o dist/ui-next.css --minify"
   },
   "dependencies": {
     "@shadcn/react": "^0.3.1",

@@ -77,9 +77,9 @@ function Host() {
         <div className="mt-1 flex items-center justify-end gap-2">
           {ask?.confirm ? (
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
-              className="border border-[#242436]"
+              className="h-8 border border-[#3a3a52] bg-[#171722] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#c2c7e4] hover:border-[#4c4c6a] hover:bg-[#1d1d2b] hover:text-[#eef0fa]"
               onClick={() => settle(false)}
             >
               {ask?.cancelLabel ?? "cancel"}
@@ -87,7 +87,7 @@ function Host() {
           ) : null}
           <Button
             size="sm"
-            className="border border-[#7a2530] bg-[#1a0f14] text-[#ff8f8f] hover:bg-[#241318]"
+            className="h-8 border border-[#7a2530] bg-[#1a0f14] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#ff8f8f] hover:border-[#a13440] hover:bg-[#241318] hover:text-[#ffb3b3]"
             onClick={() => {
               if (current?.onConfirm) {
                 const run = current.onConfirm;

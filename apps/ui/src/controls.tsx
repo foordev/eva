@@ -1,0 +1,150 @@
+/**
+ * The two controls on the page that a person touches: the composer, and the
+ * allow/deny pair on an approval card. Both are shadcn components; the page
+ * keeps the transport and the decision route, and this file only renders.
+ */
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { Button } from "./button";
+import { Input } from "./input";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card";
+
+export type Approval = {
+  id: string;
+  tool: string;
+  tier: string;
+  reason: string;
+  input: unknown;
+  rule: string;
+  job?: string | null;
+};
+
+type Sink = {
+  onSend: ((text: string) => void) | null;
+  onDecide: ((decision: "allow" | "deny") => void) | null;
+};
+
+const sink: Sink = { onSend: null, onDecide: null };
+let card: Approval | null = null;
+let bump: (() => void) | null = null;
+const notify = () => bump?.();
+
+function Composer() {
+  const [text, setText] = React.useState("");
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <form
+      className="flex w-full items-center gap-2.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const value = text.trim();
+        if (!value) return;
+        setText("");
+        sink.onSend?.(value);
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-[#8b7bff] shadow-[0_0_8px_#8b7bff]"
+      />
+      <Input
+        ref={ref}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="say something"
+        aria-label="message"
+        autoComplete="off"
+        spellCheck={false}
+        className="h-9 flex-1 border-0 bg-transparent px-0 font-sans text-[13.5px] text-[#dfe3f4] shadow-none placeholder:text-[#5c6180] focus-visible:ring-0"
+      />
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        className="h-8 border border-[#242436] bg-[#12121c] px-4 font-mono text-[10px] uppercase tracking-[0.22em] text-[#9aa0c0] hover:border-[#34344a] hover:text-[#e6e9f7]"
+      >
+        send
+      </Button>
+    </form>
+  );
+}
+
+function ApprovalCard() {
+  const [, force] = React.useReducer((n: number) => n + 1, 0);
+  const [decided, setDecided] = React.useState<null | "allow" | "deny">(null);
+  React.useEffect(() => {
+    bump = () => force();
+    return () => {
+      bump = null;
+    };
+  }, []);
+  React.useEffect(() => setDecided(null), [card?.id]);
+  if (!card) return null;
+  const decide = (decision: "allow" | "deny") => {
+    setDecided(decision);
+    sink.onDecide?.(decision);
+  };
+  return (
+    <Card className="gap-3 border-[#2a2a3c] bg-[#0d0d16] py-4 text-[#c9cde6] ring-0">
+      <CardHeader className="px-4">
+        <CardTitle className="flex items-center gap-2 font-mono text-[11px] font-normal tracking-[0.08em] text-[#e6e9f7]">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-[#ffb648]" />
+          {card.tool}
+          <span className="text-[#7b8098]">[{card.tier}]</span>
+        </CardTitle>
+        <CardDescription className="text-[12.5px] leading-[1.6] text-[#8f95b3]">
+          {card.reason}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-4">
+        <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm border border-[#1e1e2c] bg-[#08080e] px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-[#c3c8e0]">
+          {JSON.stringify(card.input, null, 2)}
+        </pre>
+        <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#5f6482]">
+          {card.rule}
+          {card.job ? ` · ${card.job.slice(0, 40)}` : ""}
+        </p>
+      </CardContent>
+      <CardFooter className="justify-end gap-2 px-4">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={decided !== null}
+          onClick={() => decide("deny")}
+          className="h-8 border border-[#33334a] bg-[#15151f] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#b9bedd] hover:border-[#454565] hover:text-[#e6e9f7]"
+        >
+          deny
+        </Button>
+        <Button
+          size="sm"
+          disabled={decided !== null}
+          onClick={() => decide("allow")}
+          className="h-8 border border-[#5a4bd6] bg-[#1b1740] px-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfc9ff] hover:border-[#7a6bff] hover:text-white"
+        >
+          allow once
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
+const composerSlot = document.getElementById("composer");
+const cardSlot = document.getElementById("card-slot");
+if (composerSlot) createRoot(composerSlot).render(<Composer />);
+if (cardSlot) createRoot(cardSlot).render(<ApprovalCard />);
+
+(window as unknown as { evaControls: unknown }).evaControls = {
+  onSend(fn: (text: string) => void) {
+    sink.onSend = fn;
+  },
+  onDecide(fn: (decision: "allow" | "deny") => void) {
+    sink.onDecide = fn;
+  },
+  setCard(next: Approval | null) {
+    card = next;
+    notify();
+  },
+};

@@ -23,20 +23,8 @@
 .scroll-fade-b { mask-image: linear-gradient(to bottom, transparent 0, black 22px); }
 .inset-s-1\/2 { inset-inline-start: 50%; }
 
-/* Our scrollbar: thin, dim, and only visible while the thread is being read. */
-[data-slot="message-scroller-viewport"] {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(139, 123, 255, 0.35) transparent;
-}
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar { width: 6px; }
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-track { background: transparent; }
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb {
-  background: rgba(139, 123, 255, 0.3);
-  border-radius: 3px;
-}
-[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 123, 255, 0.5);
-}
+/* The scrollbar is the page's: one definition in style.css covers the rail, the
+   transcript and a card's JSON, so they cannot drift apart. */
 
 /* No preflight on this page, so the components' bare <button>s would otherwise
    keep the browser's default chrome. The close affordance is the only one that

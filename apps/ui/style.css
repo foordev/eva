@@ -188,6 +188,38 @@ html, body {
 .presence.compact #orb { width: min(17vh, 168px); height: min(17vh, 168px); opacity: 0.8; transition: width 240ms ease, height 240ms ease, opacity 240ms ease; }
 .presence.compact .state-note { display: none; }
 
+/* One scrollbar on this page: thin, violet, no track. Chrome and Firefox both
+   read the standard pair, so the chats rail, the transcript and a card's JSON
+   cannot end up disagreeing about what a scrollbar looks like. */
+.cards,
+.card-input,
+[data-slot="message-scroller-viewport"] {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 123, 255, 0.35) transparent;
+}
+.cards::-webkit-scrollbar,
+.card-input::-webkit-scrollbar,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.cards::-webkit-scrollbar-track,
+.card-input::-webkit-scrollbar-track,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cards::-webkit-scrollbar-thumb,
+.card-input::-webkit-scrollbar-thumb,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb {
+  background: rgba(139, 123, 255, 0.3);
+  border-radius: 3px;
+}
+.cards::-webkit-scrollbar-thumb:hover,
+.card-input::-webkit-scrollbar-thumb:hover,
+[data-slot="message-scroller-viewport"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 123, 255, 0.5);
+}
+
 /* The transcript is the shadcn Message Scroller (apps/ui/src/thread.tsx). This
    element is only the slot it mounts into: it owns the space that is left and
    nothing else, because the scroller inside owns the scrolling. */

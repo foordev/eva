@@ -50,6 +50,12 @@ const PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { color-scheme: dark; }
+  /* The same scrollbar as the chat page: thin, violet, no track. */
+  html { scrollbar-width: thin; scrollbar-color: rgba(139, 123, 255, 0.35) #0b0d10; }
+  html::-webkit-scrollbar { width: 6px; height: 6px; }
+  html::-webkit-scrollbar-track { background: #0b0d10; }
+  html::-webkit-scrollbar-thumb { background: rgba(139, 123, 255, 0.3); border-radius: 3px; }
+  html::-webkit-scrollbar-thumb:hover { background: rgba(139, 123, 255, 0.5); }
   body { font: 15px/1.5 system-ui, sans-serif; background: #0b0d10; color: #e8ecf1; margin: 0; padding: 3rem 1.5rem; }
   main { max-width: 34rem; margin: 0 auto; }
   h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: .02em; margin: 0 0 .25rem; }

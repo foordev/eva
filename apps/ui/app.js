@@ -9,10 +9,7 @@
   const token = decodeURIComponent(location.hash.slice(1));
   const orb = new Orb(document.getElementById("orb"));
   const thread = document.getElementById("thread");
-  const input = document.getElementById("input");
-  const form = document.getElementById("composer");
   const stopButton = document.getElementById("stop");
-  const cardSlot = document.getElementById("card-slot");
   const chatsBox = document.getElementById("chats");
 
   let seq = 0;
@@ -71,69 +68,36 @@
     return id;
   }
 
+  // The card is shadcn's Card, mounted by src/controls.tsx. This function only
+  // says which card is on screen; the decision goes back over the same route it
+  // always did, with the id and hash the runner minted.
   function renderCard() {
-    cardSlot.replaceChildren();
     // The section only exists when there is something to decide: an empty
     // "needs you" is the same lie as a calm orb over a blocked run.
     document.getElementById("needs").hidden = !card;
-    if (!card) return;
-    const box = document.createElement("div");
-    box.className = "card ask";
-    const row = document.createElement("div");
-    row.className = "card-row";
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    dot.style.background = "var(--amber)";
-    const name = document.createElement("span");
-    name.className = "card-name";
-    name.textContent = card.tool;
-    const tier = document.createElement("span");
-    tier.className = "card-meta";
-    tier.textContent = `[${card.tier}]`;
-    row.append(dot, name, tier);
-
-    const why = document.createElement("p");
-    why.className = "card-why";
-    why.textContent = card.reason;
-
-    const inputBox = document.createElement("pre");
-    inputBox.className = "card-input";
-    inputBox.textContent = JSON.stringify(card.input, null, 2);
-
-    const meta = document.createElement("span");
-    meta.className = "card-meta";
-    meta.textContent = `${card.rule}${card.job ? ` · ${card.job.slice(0, 40)}` : ""}`;
-
-    const actions = document.createElement("div");
-    actions.className = "card-actions";
-    const deny = document.createElement("button");
-    deny.type = "button";
-    deny.textContent = "deny";
-    const allow = document.createElement("button");
-    allow.type = "button";
-    allow.className = "allow";
-    allow.textContent = "allow once";
-    const decide = async (decision) => {
-      allow.disabled = true;
-      deny.disabled = true;
-      const response = await fetch("/api/decision", {
-        method: "POST",
-        headers: { "x-eva-session": token, "content-type": "application/json" },
-        body: JSON.stringify({ id: card.id, hash: card.hash, decision }),
-      }).catch(() => null);
-      if (!response || !response.ok) {
-        deny.disabled = false;
-        allow.disabled = false;
-      }
-    };
-    deny.addEventListener("click", () => decide("deny"));
-    allow.addEventListener("click", () => decide("allow"));
-    actions.append(deny, allow);
-
-    box.append(row, why, inputBox, meta, actions);
-    cardSlot.append(box);
-    deny.focus();
+    window.evaControls.setCard(
+      card
+        ? {
+            id: card.id,
+            tool: card.tool,
+            tier: card.tier,
+            reason: card.reason,
+            input: card.input,
+            rule: card.rule,
+            job: card.job ?? null,
+          }
+        : null,
+    );
   }
+
+  window.evaControls.onDecide(async (decision) => {
+    if (!card) return;
+    await fetch("/api/decision", {
+      method: "POST",
+      headers: { "x-eva-session": token, "content-type": "application/json" },
+      body: JSON.stringify({ id: card.id, hash: card.hash, decision }),
+    }).catch(() => null);
+  });
 
   // One dialog for the page: an error, a confirmation, or a wait. It is the only
   // place that asks for a decision, and it can only answer yes or no to a
@@ -496,13 +460,9 @@
   });
   ptt.addEventListener("pointercancel", () => void stopTalking());
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-    await sendText(text);
-  });
+  // The composer and the approval card are React (src/controls.tsx); the page
+  // keeps the transport and the decision route, and hands them over here.
+  window.evaControls.onSend((text) => void sendText(text));
 
   async function sendText(text) {
     lastAnswer = "";
@@ -524,7 +484,6 @@
 
   applyState("offline");
   connect();
-  input.focus();
 
   // Telemetry that the runner does not need to stream: the clock, and the fact
   // that this page is a page and not a promise.

@@ -125,6 +125,7 @@ const STATIC: Record<string, string> = {
   // Built by `bun run build` in apps/ui, so it is absent from a bare checkout.
   "/thread.js": "dist/thread.js",
   "/dialog.js": "dist/dialog.js",
+  "/controls.js": "dist/controls.js",
   "/thread.css": "dist/thread.css",
   "/ui-next": "ui-next.html",
   "/ui-next.js": "dist/ui-next.js",
