@@ -227,8 +227,8 @@ html, body {
   cursor: pointer;
 }
 .bar .pill:hover { color: var(--ink); border-color: rgba(240,160,160,0.5); }
-.bar .pill.talk { border-color: rgba(231, 166, 182, 0.42); color: #c8c1ff; }
-.bar .pill.talk[data-open="true"] { background: rgba(231, 166, 182, 0.16); color: #efeaff; border-color: rgba(231,166,182,0.8); }
+.bar .pill.talk { border-color: rgba(231, 166, 182, 0.42); color: #E7A6B6; }
+.bar .pill.talk[data-open="true"] { background: rgba(231, 166, 182, 0.16); color: #F3F4F4; border-color: rgba(231,166,182,0.8); }
 .bar .pill.talk:disabled { opacity: 0.4; }
 .bar-note { font: 400 10.5px/1 var(--mono); color: var(--dimmer); letter-spacing: 0.04em; }
 .bar .pill:disabled { opacity: 0.35; cursor: default; }

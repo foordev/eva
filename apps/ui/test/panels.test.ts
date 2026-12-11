@@ -45,6 +45,12 @@ describe("message panels", () => {
     expect(css).toMatch(/\.msg-panel pre \{\n\s+background: rgba\(0, 0, 0/);
   });
 
+  test("the words read from the left even when the panel sits right", () => {
+    // The renderer's own class strings centre a heading, which inside a panel
+    // that reads from the left looks like a mistake.
+    expect(css).toMatch(/\.msg-panel h1[^{]*\{[^}]*text-align: left/);
+  });
+
   test("no tails and no pill shapes", () => {
     expect(css).not.toMatch(/\.msg-panel[^}]*::after/);
     expect(css).not.toMatch(/\.msg-panel[^}]*border-radius:\s*(1[0-9]|[2-9][0-9])px/);

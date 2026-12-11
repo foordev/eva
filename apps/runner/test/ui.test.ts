@@ -190,7 +190,10 @@ describe("the dashboard's own look and its empty model", () => {
     // Minified, so the check is on the selectors and the property, not spacing.
     expect(body).toContain(".scroll-area::-webkit-scrollbar");
     // Minified to a hex with alpha, so match the colour and not the notation.
-    expect(body).toMatch(/scrollbar-color:#e7a6b6[0-9a-f]{2} transparent/);
+    // The scrollbar is page furniture: the muted ink, not the accent, because a
+    // bright bar down the side of the transcript pulls the eye off the message.
+    expect(body).toMatch(/scrollbar-color:#b9acb2[0-9a-f]{2} transparent/);
+    expect(body).not.toMatch(/scrollbar-color:#e7a6b6/);
     handle.stop();
   });
 
