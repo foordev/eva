@@ -42,6 +42,16 @@ const config: EvaConfigInput = {
       modelId: "deepseek-flash",
     },
     // openrouter: { kind: "openai-compatible", apiKey: "env:OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", headers: { "HTTP-Referer": "https://github.com/foordev/eva" } },
+    // A provider whose model ids contain a slash: put the id here and the role
+    // names the provider alone. `model: "empero"` then means `empero/otter-alpha`.
+    // Writing it out, `empero/empero/otter-alpha`, also resolves: only the first
+    // slash separates the provider from the model.
+    // empero: {
+    //   kind: "openai-compatible",
+    //   apiKey: "env:EMPERO_API_KEY",
+    //   baseURL: "https://api.empero.org/v1",
+    //   modelId: "empero/otter-alpha",
+    // },
   },
 
   // Voice. Both directions are local, and `none` means the page has no

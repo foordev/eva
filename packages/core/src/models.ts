@@ -19,6 +19,7 @@ import {
 } from "@eva/config";
 import { resolveKeyRef, type SecretStore } from "@eva/secrets";
 import { createStubModel, type StubScript } from "./stub-provider";
+import { withProviderSafeToolNames } from "./tool-names";
 
 export type ResolvedModel = { ref: string; model: LanguageModel };
 
@@ -43,11 +44,13 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
     const apiKey = resolveKeyRef(entry?.apiKey ?? "env:ANTHROPIC_API_KEY", label, options.secrets);
     return {
       ref,
-      model: createAnthropic({
-        apiKey,
-        headers: entry?.headers,
-        ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
-      })(modelId),
+      model: withProviderSafeToolNames(
+        createAnthropic({
+          apiKey,
+          headers: entry?.headers,
+          ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
+        })(modelId),
+      ),
     };
   }
 
@@ -55,11 +58,13 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
     const apiKey = resolveKeyRef(entry?.apiKey ?? "env:OPENAI_API_KEY", label, options.secrets);
     return {
       ref,
-      model: createOpenAI({
-        apiKey,
-        headers: entry?.headers,
-        ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
-      })(modelId),
+      model: withProviderSafeToolNames(
+        createOpenAI({
+          apiKey,
+          headers: entry?.headers,
+          ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
+        })(modelId),
+      ),
     };
   }
 
@@ -78,5 +83,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
     ...(apiKey ? { apiKey } : {}),
     ...(entry.headers ? { headers: entry.headers } : {}),
   });
-  return { ref, model: compatible(modelId) };
+  // The boundary: tool names leave as `fs_read` and come back as `fs.read`,
+  // so the tier table, the audit rows and the docs keep the names they have.
+  return { ref, model: withProviderSafeToolNames(compatible(modelId)) };
 }

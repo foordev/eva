@@ -133,6 +133,32 @@ describe("the provider registry", () => {
     expect(() => resolveModelRef(config, "openai")).toThrow(/modelId/);
   });
 
+  test("a model id that itself contains a slash resolves, because only the first slash separates", () => {
+    // A provider whose model ids are namespaced, like "empero/otter-alpha". The
+    // provider is the part before the FIRST slash; everything after it is the
+    // model id, slashes included.
+    expect(parseModelRef("empero/empero/otter-alpha")).toEqual({
+      provider: "empero",
+      modelId: "empero/otter-alpha",
+    });
+
+    // The same thing written the short way, with the model id in the provider
+    // block, so the role does not repeat the provider name.
+    const config = ConfigSchema.parse({
+      roles: { chat: { model: "empero", fallback: [] } },
+      providers: {
+        empero: {
+          kind: "openai-compatible",
+          apiKey: "env:EMPERO_API_KEY",
+          baseURL: "https://api.empero.org/v1",
+          modelId: "empero/otter-alpha",
+        },
+      },
+    });
+    expect(resolveModelRef(config, "empero")).toEqual({ provider: "empero", modelId: "empero/otter-alpha" });
+    expect(egressHosts(config)).toEqual(["api.empero.org"]);
+  });
+
   test("the egress allowlist is the model chain's hosts, and nothing else", () => {
     const config = ConfigSchema.parse({
       roles: { chat: { model: "local", fallback: ["anthropic/claude-sonnet-5-5"] } },

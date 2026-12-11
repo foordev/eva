@@ -1,5 +1,11 @@
 export { ask, type AgentEvent, type AskOptions, type AskResult } from "./agent";
 export { resolveModel, type ModelOptions, type ResolvedModel } from "./models";
+export {
+  PROVIDER_SAFE_NAME,
+  ToolNameError,
+  providerSafeName,
+  withProviderSafeToolNames,
+} from "./tool-names";
 export { CHILD_PROMPT, SUMMARY_PROMPT, SYSTEM_PROMPT } from "./prompt";
 export { assembleContext, type AssembledContext } from "./context";
 export { maybeSummarise, type SummariseResult } from "./summarise";

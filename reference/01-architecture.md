@@ -98,6 +98,22 @@ Three properties make this one code path rather than a growing list:
 - **Same validation.** An entry that is not a built-in name and has no `kind: "openai-compatible"` is a config error, and a `baseURL` that is not http or https is refused. Nothing is inferred from a name that might mean something else next year.
 - **Same secret rule.** `apiKey` must be `env:NAME`, the only accepted form, so a key cannot be pasted into a config file that gets committed.
 
+A role is written `provider/model-id`, and only the **first** slash separates the two, so a provider whose model ids are namespaced (`empero/otter-alpha`) needs no renaming: `empero/empero/otter-alpha` resolves to provider `empero` and model `empero/otter-alpha`. The tidier form is to put the id in the provider block as `modelId` and name the provider alone in the role. The one thing to know is that `subagents.prices` is keyed by whatever the role actually says, so the two forms have different price keys.
+
+### Tool names are translated at the provider boundary
+
+Our tools are named with dots: `fs.read`, `agent.spawn`, `memory.remember`. That is the name in the tier table, the audit row and this document, and it stays that way, because a name is the only handle a reviewer has on what a row means.
+
+Providers do not all accept it. OpenAI documents a function name as "a-z, A-Z, 0-9, or contain underscores and dashes, with a maximum length of 64"; Anthropic requires `^[a-zA-Z0-9_-]{1,128}$`; DeepSeek rejects a dotted name outright with `Invalid 'tools[0].function.name'`. So the names are serialised on the way out (`fs.read` becomes `fs_read`) and translated back on the way in, at the boundary, in `packages/core/src/tool-names.ts`, before the SDK matches a returned call to a tool.
+
+Three rules make that safe rather than clever:
+
+- **One serialisation for everyone**, not a per-provider table. It is the same characters every provider accepts, and 64 characters covers the shortest documented ceiling.
+- **A name that comes back and was not sent is refused**, never mapped by string surgery. Guessing would mean running a tool the model did not ask for.
+- **A collision is refused before anything is sent.** Two tools that would serialise to the same name cannot be told apart in a reply, so that is an error at the tool set, not a coin toss at the call.
+
+The stub provider is not wrapped: it never leaves the process and its script names tools internally.
+
 ### A custom baseURL is an egress path, not a hole
 
 A custom provider points at a host of the user's choosing, which is exactly what an allowlist is for and exactly what an injection would like to create. So the host is allowed deliberately:
