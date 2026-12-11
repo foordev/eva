@@ -3,12 +3,13 @@
  * write path, and the one thing that must never happen, a value coming back.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema } from "@eva/config";
 import { FileSecretStore } from "@eva/secrets";
 import { startUi } from "../src/ui";
+import { mergeProviders } from "../src/providers";
 
 const config = (overrides: Record<string, unknown> = {}) =>
   ConfigSchema.parse({
@@ -128,6 +129,9 @@ describe("the model switcher", () => {
       store,
       config: config({
         overrides: { roles: rolesPath },
+        // A paid model with no price is refused by the switcher, so this one is
+        // priced the way a real provider would be.
+        subagents: { prices: { "empero/empero/otter-alpha": { in: 1, out: 2 } } },
         providers: {
           empero: {
             kind: "openai-compatible",
@@ -147,7 +151,7 @@ describe("the model switcher", () => {
       providers: Array<{ name: string; kind: string; models: string[]; keySet: boolean }>;
       active: Record<string, string | null>;
     };
-    expect(data.providers.find((p) => p.name === "empero")).toEqual({
+    expect(data.providers.find((p) => p.name === "empero")).toMatchObject({
       name: "empero",
       kind: "openai-compatible",
       models: ["empero/otter-alpha"],
@@ -206,6 +210,93 @@ describe("the dashboard's own look and its empty model", () => {
     expect(roles.active.chat).toBeNull();
     expect(roles.problem.chat).toContain("no model is set for the chat role");
     expect(roles.problem.worker).toBeNull();
+    handle.stop();
+  });
+});
+
+describe("adding a provider from the dashboard", () => {
+  const fakeModels = (ids: string[]) =>
+    (async () => new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }), { status: 200 })) as unknown as typeof fetch;
+
+  const dashboard = (fetchImpl: typeof fetch) => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-ui-providers-"));
+    const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-")));
+    const baseConfig = config();
+    const handle = startUi({
+      store,
+      config: mergeProviders(baseConfig, { providers: {} }).config,
+      baseConfig,
+      providerFile: join(dir, "providers.json"),
+      modelCache: join(dir, "models.json"),
+      fetch: fetchImpl,
+      port: 0,
+    });
+    return { store, handle, dir, origin: `http://127.0.0.1:${handle.port}` };
+  };
+
+  test("a provider and its key are stored apart, and it appears with its models", async () => {
+    const { store, handle, dir, origin } = dashboard(fakeModels(["fast-1", "fast-2"]));
+    const added = await fetch(`${origin}/api/providers`, {
+      method: "POST",
+      headers: jsonHeaders(handle.token, origin),
+      body: JSON.stringify({ name: "my-host", baseURL: "https://api.my-host.example/v1", key: "sk-secret-value" }),
+    });
+    expect(added.status).toBe(200);
+
+    const file = readFileSync(join(dir, "providers.json"), "utf8");
+    expect(JSON.parse(file).providers["my-host"].baseURL).toBe("https://api.my-host.example/v1");
+    // The key went to the store, never to the file.
+    expect(file).not.toContain("sk-secret-value");
+    expect(store.has("MY_HOST_API_KEY")).toBe(true);
+
+    // It is in the switcher straight away, with the ids discovery found.
+    const roles = (await (
+      await fetch(`${origin}/api/roles`, { headers: { "x-eva-session": handle.token } })
+    ).json()) as { providers: Array<{ name: string; models: string[]; keySet: boolean }> };
+    expect(roles.providers.find((p) => p.name === "my-host")).toMatchObject({
+      models: ["fast-1", "fast-2"],
+      keySet: true,
+    });
+    handle.stop();
+  });
+
+  test("a name the catalog already has is refused with the way to use it", async () => {
+    const { handle, origin } = dashboard(fakeModels(["x"]));
+    const refused = await fetch(`${origin}/api/providers`, {
+      method: "POST",
+      headers: jsonHeaders(handle.token, origin),
+      body: JSON.stringify({ name: "groq", baseURL: "https://api.groq.com/openai/v1", key: "sk-x" }),
+    });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("in the catalog already");
+    handle.stop();
+  });
+
+  test("a paid model with no price is refused, not counted as free", async () => {
+    const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-")));
+    store.set("EMPERO_API_KEY", "sk-test");
+    const handle = startUi({
+      store,
+      config: config({
+        providers: {
+          empero: {
+            kind: "openai-compatible",
+            apiKey: "env:EMPERO_API_KEY",
+            baseURL: "https://api.empero.org/v1",
+            models: ["empero/otter-alpha"],
+          },
+        },
+      }),
+      port: 0,
+    });
+    const origin = `http://127.0.0.1:${handle.port}`;
+    const refused = await fetch(`${origin}/api/roles`, {
+      method: "POST",
+      headers: jsonHeaders(handle.token, origin),
+      body: JSON.stringify({ role: "chat", provider: "empero", model: "empero/otter-alpha" }),
+    });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("no price line");
     handle.stop();
   });
 });

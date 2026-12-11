@@ -9,6 +9,8 @@
  */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import {
   ROLE_NAMES,
   checkRoleChoice,
@@ -24,6 +26,9 @@ import {
 } from "@eva/config";
 import { SECRET_NAME, SecretError, type SecretStore } from "@eva/secrets";
 import { ensureBundle } from "./page-bundle";
+import { PROVIDER_CATALOG, keyNameFor } from "./catalog";
+import { mergeProviders, priceOf, readProviderFile, writeProviderFile } from "./providers";
+import { withDiscoveredModels } from "./discovery";
 
 export type UiOptions = {
   store: SecretStore;
@@ -37,6 +42,18 @@ export type UiOptions = {
   token?: string;
   /** Where the page's built stylesheet lives. Tests point this at a fixture. */
   uiDir?: string;
+  /**
+   * The config as loaded from eva.config.ts, before the catalog and
+   * `~/.eva/providers.json` are merged over it. The dashboard re-merges from
+   * this, so adding a provider does not stack merges on merges.
+   */
+  baseConfig?: EvaConfig;
+  /** `~/.eva/providers.json`. */
+  providerFile?: string;
+  /** `~/.eva/models.json`. */
+  modelCache?: string;
+  /** Injected so a test can answer /models without a network. */
+  fetch?: typeof fetch;
   onWrite?: (change: { name: string; action: "set" | "delete"; surface: "ui" }) => void;
 };
 
@@ -92,6 +109,10 @@ const PAGE = `<!doctype html>
   .row .state.set { color: var(--cyan); }
   .row .state.missing { color: var(--amber); }
   .row .actions { display: flex; justify-content: flex-end; }
+  .row.wide { grid-template-columns: 1fr 116px minmax(0, 1.1fr); }
+  .row .meta { font: 400 10px/1.4 var(--mono); color: var(--dimmer); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  form label.field input { width: 100%; }
+  form .field { flex: 0 1 auto; }
   .empty { padding: 12px; font: 400 10px/1.5 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dimmer); }
   form { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   label.field { display: flex; flex-direction: column; gap: 6px; font: 400 9px/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dimmer); }
@@ -135,6 +156,20 @@ const PAGE = `<!doctype html>
       <button type="submit" class="primary">set</button>
     </form>
     <div id="status" class="status"></div>
+  </section>
+
+  <section>
+    <div class="title">providers</div>
+    <p class="note">The ones eva ships with need only a key, and anything else is added here. The models each one serves are asked for, not typed in.</p>
+    <div class="rows" id="providers"></div>
+    <form id="provider-form">
+      <label class="field">name<input name="pname" placeholder="my-host" autocomplete="off" spellcheck="false" required></label>
+      <label class="field">baseURL<input name="pbase" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" required></label>
+      <label class="field">key<input name="pkey" type="password" placeholder="optional" autocomplete="off"></label>
+      <button type="submit" class="primary">add</button>
+      <button type="button" id="refresh-models" class="small">refresh models</button>
+    </form>
+    <div id="provider-status" class="status"></div>
   </section>
 
   <section>
@@ -224,6 +259,69 @@ function problem(role, text) {
   node.textContent = text || '';
 }
 
+async function loadProviders() {
+  const response = await fetch('/api/providers', { headers: { 'x-eva-session': token } });
+  if (!response.ok) return;
+  const data = await response.json();
+  const rows = document.getElementById('providers');
+  rows.textContent = '';
+  for (const provider of data.providers) {
+    const row = document.createElement('div');
+    row.className = 'row wide';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = provider.name;
+    name.title = provider.baseURL;
+    const state = document.createElement('span');
+    state.className = 'state ' + (provider.keySet ? 'set' : 'missing');
+    state.textContent = provider.keySet ? provider.models + ' models' : 'no key';
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = provider.note || provider.source;
+    meta.title = provider.note || provider.source;
+    row.append(name, state, meta);
+    rows.appendChild(row);
+  }
+}
+
+document.getElementById('provider-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const payload = {
+    name: form.pname.value.trim().toLowerCase(),
+    baseURL: form.pbase.value.trim(),
+    key: form.pkey.value,
+  };
+  form.pkey.value = '';
+  const line = document.getElementById('provider-status');
+  const response = await fetch('/api/providers', { method: 'POST', headers: headers(), body: JSON.stringify(payload) });
+  const data = await response.json().catch(() => ({}));
+  line.className = response.ok ? 'status' : 'status bad';
+  line.textContent = response.ok
+    ? 'added ' + payload.name + (data.keySet ? ' with its key' : ', no key yet')
+    : (data.error || response.status);
+  if (response.ok) {
+    form.reset();
+    loadProviders();
+    loadRoles();
+    load();
+  }
+});
+
+document.getElementById('refresh-models').addEventListener('click', async () => {
+  const line = document.getElementById('provider-status');
+  line.className = 'status';
+  line.textContent = 'asking each provider what it serves...';
+  const response = await fetch('/api/providers/refresh', { method: 'POST', headers: headers(), body: '{}' });
+  const data = await response.json().catch(() => ({}));
+  line.className = response.ok ? 'status' : 'status bad';
+  line.textContent = response.ok
+    ? (data.asked && data.asked.length ? 'asked ' + data.asked.join(', ') : 'asked nobody: no provider has a key yet')
+    : (data.error || response.status);
+  loadProviders();
+  loadRoles();
+});
+
 async function loadRoles() {
   const response = await fetch('/api/roles', { headers: { 'x-eva-session': token } });
   if (!response.ok) return;
@@ -283,9 +381,23 @@ document.getElementById('roles').addEventListener('submit', async (event) => {
   await loadRoles();
 });
 
+loadProviders();
 loadRoles();
 load();
 `;
+
+/**
+ * Whether every model a provider offers can be priced. The switcher refuses an
+ * unpriced model rather than letting a spend ceiling count it as free, and this
+ * is what it shows the person before they try.
+ */
+function priceKnownFor(config: EvaConfig, provider: string, models: string[]): boolean {
+  const entry = config.providers[provider];
+  const kind = entry?.kind ?? provider;
+  // The stub is free by construction and a local provider never bills.
+  if (kind === "stub" || !entry?.apiKey) return true;
+  return models.every((model) => Boolean(priceOf(config, `${provider}/${model}`)));
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -300,7 +412,53 @@ export function startUi(options: UiOptions): UiHandle {
   // The dashboard uses the page's component stylesheet, so it needs the build
   // too. Same rule as the page: build it if it is missing or stale.
   const bundle = ensureBundle(uiDir);
+  const providerPath = options.providerFile ?? join(homedir(), ".eva", "providers.json");
+  const modelPath = options.modelCache ?? join(homedir(), ".eva", "models.json");
+  const base = options.baseConfig ?? options.config;
+  // The dashboard is the place a provider is added, so its view of the config is
+  // live: adding one re-merges the catalog and the file and re-asks /models.
+  let config = options.config;
+  let providerError: string | null = null;
+  let discoveryNotes: Record<string, string> = {};
   let port = options.port ?? 7788;
+
+  const keySet = (name: string, entry: { apiKey?: string }): boolean => {
+    if (!entry.apiKey) return true;
+    const secret = entry.apiKey.slice(entry.apiKey.indexOf(":") + 1);
+    return Boolean(process.env[secret]) || options.store.has(secret);
+  };
+
+  const providerRows = () => {
+    const file = readProviderFile(providerPath);
+    providerError = file.error ?? null;
+    return Object.entries(config.providers)
+      .map(([name, entry]) => ({
+        name,
+        kind: entry.kind ?? name,
+        baseURL: entry.baseURL ?? "",
+        keyName: entry.apiKey ? entry.apiKey.slice(entry.apiKey.indexOf(":") + 1) : null,
+        keySet: keySet(name, entry),
+        models: (entry.models ?? []).length,
+        source: PROVIDER_CATALOG[name] ? "catalog" : file.file.providers[name] ? "added" : "config",
+        note: discoveryNotes[name] ?? null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  const refreshProviders = async (refresh: boolean) => {
+    const file = readProviderFile(providerPath);
+    providerError = file.error ?? null;
+    const merged = mergeProviders(base, file.file);
+    const found = await withDiscoveredModels(merged.config, {
+      store: options.store,
+      path: modelPath,
+      refresh,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    config = found.config;
+    discoveryNotes = found.notes;
+    return found;
+  };
   const expected = options.expected ?? [];
 
   const handler = async (request: Request): Promise<Response> => {
@@ -350,19 +508,66 @@ export function startUi(options: UiOptions): UiHandle {
       return json({}, 403);
     }
 
+    if (url.pathname === "/api/providers" && request.method === "GET") {
+      return json({ providers: providerRows(), error: providerError });
+    }
+
+    if (url.pathname === "/api/providers/refresh" && request.method === "POST") {
+      const found = await refreshProviders(true);
+      return json({ providers: providerRows(), asked: found.asked });
+    }
+
+    if (url.pathname === "/api/providers" && request.method === "POST") {
+      const body = (await request.json().catch(() => null)) as
+        | { name?: unknown; baseURL?: unknown; key?: unknown }
+        | null;
+      const name = typeof body?.name === "string" ? body.name.trim().toLowerCase() : "";
+      const baseURL = typeof body?.baseURL === "string" ? body.baseURL.trim().replace(/\/$/, "") : "";
+      const key = typeof body?.key === "string" ? body.key.trim() : "";
+      if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+        return json({ error: "a provider name is lowercase letters, digits and dashes, starting with a letter" }, 400);
+      }
+      if (PROVIDER_CATALOG[name]) {
+        return json({ error: `${name} is in the catalog already: paste its key under Names, no form needed` }, 400);
+      }
+      if (!/^https?:\/\/[^\s]+$/.test(baseURL)) return json({ error: "baseURL must be an http(s) URL" }, 400);
+      const file = readProviderFile(providerPath);
+      const next = {
+        providers: {
+          ...file.file.providers,
+          [name]: { baseURL, kind: "openai-compatible" as const, models: file.file.providers[name]?.models ?? [] },
+        },
+      };
+      try {
+        writeProviderFile(providerPath, next);
+      } catch (error: unknown) {
+        return json({ error: `could not write ${providerPath}: ${(error as Error).message}` }, 500);
+      }
+      if (key) {
+        try {
+          options.store.set(keyNameFor(name), key);
+        } catch (error: unknown) {
+          return json({ error: `saved the provider but not the key: ${(error as Error).message}` }, 500);
+        }
+        options.onWrite?.({ name: keyNameFor(name), action: "set", surface: "ui" });
+      }
+      await refreshProviders(false);
+      return json({ name, providers: providerRows(), keySet: Boolean(key) || keySet(name, { apiKey: `env:${keyNameFor(name)}` }) });
+    }
+
     if (url.pathname === "/api/roles" && request.method === "GET") {
-      const runtime = runtimeConfig(options.config, options.store);
+      const runtime = runtimeConfig(config, options.store);
       return json({
-        overridePath: roleOverridePath(options.config),
+        overridePath: roleOverridePath(config),
         override: runtime.override,
         ...(runtime.error ? { error: runtime.error } : {}),
         active: Object.fromEntries(ROLE_NAMES.map((role) => [role, runtime.config.roles[role]?.model ?? null])),
         // The same sentence the page's rail shows, so the dashboard and the page
         // cannot disagree about why a role is empty.
         problem: Object.fromEntries(
-          ROLE_NAMES.map((role) => [role, modelProblem(options.config, role, options.store)]),
+          ROLE_NAMES.map((role) => [role, modelProblem(config, role, options.store)]),
         ),
-        providers: Object.entries(options.config.providers).map(([name, entry]) => {
+        providers: Object.entries(config.providers).map(([name, entry]) => {
           const kind = entry.kind ?? name;
           const secretName = entry.apiKey ? entry.apiKey.slice(entry.apiKey.indexOf(":") + 1) : null;
           const keySet =
@@ -370,7 +575,7 @@ export function startUi(options: UiOptions): UiHandle {
             !secretName ||
             Boolean(process.env[secretName]) ||
             options.store.has(secretName);
-          return { name, kind, models: declaredModels(options.config, name), keySet };
+          return { name, kind, models: declaredModels(config, name), keySet, priceKnown: priceKnownFor(config, name, declaredModels(config, name)) };
         }),
       });
     }
@@ -385,7 +590,7 @@ export function startUi(options: UiOptions): UiHandle {
       }
       // A refusal, not a silent fallback: this is the failure that costs an hour.
       const check = checkRoleChoice(
-        options.config,
+        config,
         {
           provider: typeof body?.provider === "string" ? body.provider : "",
           model: typeof body?.model === "string" ? body.model : "",
@@ -393,8 +598,24 @@ export function startUi(options: UiOptions): UiHandle {
         options.store,
       );
       if (!check.ok) return json({ error: check.reason }, 400);
+      // A ceiling that cannot price a model is not a ceiling: refuse the choice
+      // and say where the price goes, rather than letting the run count as free.
+      const chosen = check.ref;
+      const chosenProvider = chosen.slice(0, chosen.indexOf("/"));
+      const chosenEntry = config.providers[chosenProvider];
+      const paid = (chosenEntry?.kind ?? chosenProvider) !== "stub" && Boolean(chosenEntry?.apiKey);
+      if (paid && !priceOf(config, chosen)) {
+        return json(
+          {
+            error:
+              `no price line for ${chosen}, so a spend ceiling could not count it. ` +
+              `Add it to subagents.prices in eva.config.ts, or choose a model that is priced`,
+          },
+          400,
+        );
+      }
 
-      const path = roleOverridePath(options.config);
+      const path = roleOverridePath(config);
       const current = readRoleOverride(path).override;
       const next: RoleOverride = {
         ...current,
@@ -408,7 +629,7 @@ export function startUi(options: UiOptions): UiHandle {
         return json({ error: `could not write ${path}: ${(error as Error).message}` }, 500);
       }
       options.onRoleChange?.({ role: role as RoleName, model: check.ref, by: "ui:keyboard" });
-      return json({ role, model: check.ref, active: runtimeConfig(options.config, options.store).config.roles });
+      return json({ role, model: check.ref, active: runtimeConfig(config, options.store).config.roles });
     }
 
     if (url.pathname === "/api/secrets" && request.method === "GET") {

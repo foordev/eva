@@ -373,7 +373,15 @@ export function describeProviders(config: EvaConfig, store?: SecretSource): stri
       const where = store?.kind === "file" ? "file" : "keyring";
       key = inEnv ? "key set (env)" : inStore ? `key set (${where})` : "key missing";
     }
-    const model = entry.modelId ? ` model ${entry.modelId}` : "";
+    // One id is worth naming; a discovered list of thirty is not, so it becomes
+    // a count. The dashboard is where the list itself belongs.
+    const model = entry.modelId
+      ? ` model ${entry.modelId}`
+      : entry.models?.length === 1
+        ? ` model ${entry.models[0]}`
+        : entry.models?.length
+          ? ` ${entry.models.length} models`
+          : "";
     return `${name.padEnd(12)} ${kind.padEnd(18)} ${where} ${key}${model}`;
   });
 }

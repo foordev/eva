@@ -28,7 +28,7 @@ and not used.
 ```
 bun install
 bun run build:ui         # the page's bundles; bun install already runs this, and eva page rebuilds them when stale
-bun test                 # 176 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
+bun test                 # 200 tests: policy, PTY, database, loop, providers, secrets, sub-agents, memory, wakes, dashboard, CLI. No keys, no network.
 bun run typecheck
 
 bun run chat "list files"                 # one shot
@@ -112,17 +112,15 @@ The dashboard is write-only: it shows a name as set or missing and never returns
 `eva status` shows which providers have a key and where the store lives. On a machine with
 no Secret Service running it falls back to an encrypted file and says so.
 
-**Anything that speaks the OpenAI shape is a config block, not a code change.**
-Ollama, LM Studio, vLLM, DeepSeek, Together, OpenRouter or a gateway all look
-like this, and the model layer treats them exactly like a built-in provider:
-
-```ts
-providers: {
-  // the model id is whatever that server lists, so it is the one thing here that is not a version
-  lmstudio: { kind: "openai-compatible", baseURL: "http://127.0.0.1:1234/v1", modelId: "<the id LM Studio shows>" },
-},
-roles: { chat: { model: "lmstudio" } }
-```
+**A provider is data, not a config block.** eva ships a catalog: Anthropic,
+OpenAI, Groq, DeepSeek, OpenRouter, Together and a local Ollama. One of those
+needs nothing but its key, and the models it serves are asked for from its own
+`GET /models` rather than listed in a file, because a hand-maintained list is
+what offered ids a provider had retired. Anything else is added in the
+dashboard's Providers section with a name, a base URL and a key; it is stored in
+`~/.eva/providers.json` and the key goes to the keyring, never to that file.
+`eva.config.ts` keeps the roles, the workspace, voice and the caps, and nothing
+else.
 
 `eva status` shows every provider, whether its key is set, and the host list the
 egress wrapper allows. It never prints a key.

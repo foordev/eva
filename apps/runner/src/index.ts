@@ -52,7 +52,13 @@ import {
 import { openSecretStore, SecretError } from "@eva/secrets";
 import { KNOWN_TOOLS, evaluate, type PolicyContext } from "@eva/tools";
 import { startPage } from "./page";
+import { readProviderFile, mergeProviders } from "./providers";
+import { withDiscoveredModels } from "./discovery";
 import { startUi } from "./ui";
+
+/** The files the dashboard writes. Both sit next to roles.json. */
+const PROVIDER_FILE = "~/.eva/providers.json";
+const MODEL_CACHE = "~/.eva/models.json";
 
 type Flags = {
   config?: string;
@@ -213,8 +219,20 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const config = await loadConfig(flags.config);
+  const loaded = await loadConfig(flags.config);
   const store = openSecretStore();
+  // Providers are data: the catalog, then what the dashboard added, then the
+  // config file where it still declares something. Then each provider is asked
+  // what it serves, from a 24-hour cache, so no model list is maintained by hand.
+  const providerRead = readProviderFile(expandHome(PROVIDER_FILE));
+  if (providerRead.error) console.error(`note: ${providerRead.error}`);
+  const merged = mergeProviders(loaded, providerRead.file);
+  const discovered = await withDiscoveredModels(merged.config, {
+    store,
+    path: expandHome(MODEL_CACHE),
+    ...(command === "ui" || command === "status" ? { refresh: false } : {}),
+  });
+  const config = discovered.config;
   const workspaceRoot = expandHome(config.workspaceRoot);
   mkdirSync(workspaceRoot, { recursive: true });
   const db: EvaDatabase = openDatabase(expandHome(config.database));
@@ -329,6 +347,9 @@ async function main(): Promise<number> {
     const ui = startUi({
       store,
       config,
+      baseConfig: loaded,
+      providerFile: expandHome(PROVIDER_FILE),
+      modelCache: expandHome(MODEL_CACHE),
       expected,
       port,
       onWrite: (change) => {

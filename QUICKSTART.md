@@ -79,36 +79,53 @@ Open that link. You should see the dark page with the violet orb breathing in th
 
 ## 5. A provider key
 
-Either paste it into the dashboard:
+Paste it into the dashboard:
 
 ```bash
 bun run apps/runner/src/index.ts ui
 ```
 
-which prints `dashboard  http://127.0.0.1:7788/#<token>`; open it, type the key name (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, ...) and the value, and press Set. The value goes into the keyring or the encrypted file and never comes back to the page.
+which prints `dashboard  http://127.0.0.1:7788/#<token>`. Open it, type the name
+(`GROQ_API_KEY`, `OPENAI_API_KEY`, ...) and the value, and press Set. The value
+goes into the keyring or the encrypted file and never comes back to the page.
 
 Or set it from the shell, which is the same thing without a browser:
 
 ```bash
-read -rs KEY; printf %s "$KEY" | bun run apps/runner/src/index.ts secret set OPENAI_API_KEY
+read -rs KEY; printf %s "$KEY" | bun run apps/runner/src/index.ts secret set GROQ_API_KEY
 ```
 
-Then point the chat role at a real model. One edit in `eva.config.ts`:
+**No config edit.** eva ships a catalog of providers: Anthropic, OpenAI, Groq,
+DeepSeek, OpenRouter, Together and a local Ollama. One needs nothing but its key.
+A provider that is not in the catalog is added in the dashboard's Providers
+section with a name, a base URL and a key; that goes to `~/.eva/providers.json`
+and the key goes to the keyring, never to that file.
 
-```ts
-roles: {
-  chat: { model: "anthropic/claude-sonnet-5-5", fallback: ["openai/gpt-6.2-sol"] },
-  worker: { model: "deepseek/deepseek-flash" },
-},
-```
+**The models are asked for, not typed in.** With a key set, eva calls the
+provider's `GET /models` and the Models section lists what that provider actually
+serves today. The answer is cached in `~/.eva/models.json` for a day; the
+Providers section has a `refresh models` button for when a provider ships
+something new. If the call fails, the last good list is used and the row says so.
 
-The model ids that exist today, checked on the providers' own pages on 11 December 2026: Anthropic `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5`; OpenAI `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6-luna`; DeepSeek `deepseek-flash`, `deepseek-v4-pro`. A role is written `provider/model-id`, and the provider entry needs `kind: "openai-compatible"`, a `baseURL` and an `apiKey` reference.
+Pick a model in the Models section and press Apply. It takes effect on the next
+message, `~/.eva/roles.json` records it, and `eva.config.ts` stays the default.
 
-**Restart after editing.** The config is read once, when the process starts, so an edit changes nothing until you stop the page (or the chat) and start it again. That is the single most common "I changed it and nothing happened": the terminal shows the new model and the page in the browser still answers with the stub.
+**A paid model with no price is refused.** The spend ceilings read
+`subagents.prices` in `eva.config.ts`, and a model that is not in that table
+would be counted as free. The switcher refuses the choice and names the file
+rather than letting a ceiling mean nothing. The catalog carries prices for the
+models eva ships with; a model discovered from a provider that is not in the
+table needs one line added before it can be chosen.
 
-`bun run apps/runner/src/index.ts status` should now say `key set (keyring)` or `key set (file)` for that provider, and `egress` should list the host it may reach.
+**Restart after editing the config.** `eva.config.ts` is read once, when the
+process starts, so an edit changes nothing until you stop and start again. That
+is the single most common "I changed it and nothing happened". Nothing else needs
+a restart: a key, a provider and a model choice all take effect from the
+dashboard.
 
-**Switching models later, without a restart.** With `eva ui` open, the Models section lists every provider that has a key and the models it declares, one choice for the chat role and one for the worker. Applying one writes `~/.eva/roles.json` and the next message uses it; `eva.config.ts` stays the default, and clearing the choice goes back to it. A model the provider does not declare is refused there rather than failing later.
+`bun run apps/runner/src/index.ts status` should now say `key set (keyring)` or
+`key set (file)` for that provider, and `egress` should list the host it may
+reach.
 
 ## 6. What does not work without a key
 
