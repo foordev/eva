@@ -28,6 +28,7 @@ import { SECRET_NAME, SecretError, type SecretStore } from "@eva/secrets";
 import { ensureBundle } from "./page-bundle";
 import { PROVIDER_CATALOG, keyNameFor } from "./catalog";
 import { mergeProviders, priceOf, readProviderFile, writeProviderFile } from "./providers";
+import { poolFor, poolReport } from "@eva/core";
 import { withDiscoveredModels } from "./discovery";
 
 export type UiOptions = {
@@ -282,7 +283,16 @@ async function loadProviders() {
     state.textContent = provider.keySet ? provider.models + ' models' : 'no key';
     const meta = document.createElement('span');
     meta.className = 'meta';
-    meta.textContent = provider.note || provider.source;
+    const slots = (provider.slots || []).filter((slot) => slot.name);
+    meta.textContent = slots.length
+      ? slots
+          .map((slot) =>
+            slot.state === "cooling"
+              ? slot.name + " cooling " + Math.max(1, Math.round(slot.readyInMs / 1000)) + "s"
+              : slot.name + " ready",
+          )
+          .join(" · ")
+      : provider.note || provider.source;
     meta.title = provider.note || provider.source;
     row.append(name, state, meta);
     rows.appendChild(row);
@@ -427,10 +437,16 @@ export function startUi(options: UiOptions): UiHandle {
   let discoveryNotes: Record<string, string> = {};
   let port = options.port ?? 7788;
 
-  const keySet = (name: string, entry: { apiKey?: string }): boolean => {
-    if (!entry.apiKey) return true;
-    const secret = entry.apiKey.slice(entry.apiKey.indexOf(":") + 1);
-    return Boolean(process.env[secret]) || options.store.has(secret);
+  const keySet = (name: string, entry: { apiKey?: string; keys?: string[] }): boolean => {
+    // A pool is set when any of its keys is: a provider with two keys and one
+    // present is usable, and the row should say so rather than "no key".
+    const names = entry.keys?.length
+      ? entry.keys
+      : entry.apiKey
+        ? [entry.apiKey.slice(entry.apiKey.indexOf(":") + 1)]
+        : [];
+    if (names.length === 0) return true;
+    return names.some((secret) => Boolean(process.env[secret]) || options.store.has(secret));
   };
 
   const providerRows = () => {
@@ -446,6 +462,9 @@ export function startUi(options: UiOptions): UiHandle {
         models: (entry.models ?? []).length,
         source: PROVIDER_CATALOG[name] ? "catalog" : file.file.providers[name] ? "added" : "config",
         note: discoveryNotes[name] ?? null,
+        // Every key as a slot with its state. The names are secret names, never
+        // values: the pool never holds one and nothing here can print one.
+        slots: (entry.keys ?? []).length > 0 ? poolFor(name, entry.keys ?? []).report() : [],
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   };

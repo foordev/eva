@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { EvaConfig, ProviderConfig } from "@eva/config";
 import { resolveKeyRef, type SecretStore } from "@eva/secrets";
+import { transportFor } from "@eva/core";
 
 export type Discovered = { at: string; models: string[] };
 export type ModelCache = Record<string, Discovered>;
@@ -85,10 +86,19 @@ export async function discoverModels(
   const base = (entry.baseURL ?? "").replace(/\/$/, "");
   if (!base) throw new Error(`${name} has no baseURL`);
   const headers: Record<string, string> = { accept: "application/json" };
-  if (entry.apiKey) {
+  // A provider with several keys is asked through its pool, so a throttled key
+  // is rotated out of the way here too, not only on the model call. The pool
+  // sets the auth header per slot, so the single-key path must not also run.
+  const pooled = transportFor(
+    name,
+    { ...(entry.keys ? { keys: entry.keys } : {}), ...(entry.kind ? { kind: entry.kind } : {}) },
+    (secret) => resolveKeyRef(`env:${secret}`, `${name} ${secret}`, options.store) ?? "",
+    { ...(options.store ? { store: options.store } : {}), ...(options.fetch ? { fetch: options.fetch } : {}) },
+  );
+  if (!pooled && entry.apiKey) {
     headers.authorization = `Bearer ${resolveKeyRef(entry.apiKey, `${name} apiKey`, options.store)}`;
   }
-  const call = options.fetch ?? fetch;
+  const call = pooled ?? options.fetch ?? fetch;
   const response = await call(`${base}/models`, {
     headers,
     signal: AbortSignal.timeout(options.timeoutMs ?? 5_000),
@@ -102,9 +112,13 @@ export async function discoverModels(
 };
 
 const hasKey = (entry: ProviderConfig, store?: SecretStore): boolean => {
-  if (!entry.apiKey) return true; // a local provider needs none
-  const name = entry.apiKey.slice(entry.apiKey.indexOf(":") + 1);
-  return Boolean(process.env[name]) || (store?.has(name) ?? false);
+  const names = entry.keys?.length
+    ? entry.keys
+    : entry.apiKey
+      ? [entry.apiKey.slice(entry.apiKey.indexOf(":") + 1)]
+      : [];
+  if (names.length === 0) return true; // a local provider needs none
+  return names.some((name) => Boolean(process.env[name]) || (store?.has(name) ?? false));
 };
 
 /**

@@ -53,6 +53,12 @@ export const ProviderSchema = z.object({
    * dashboard rather than a failed run later.
    */
   models: z.array(z.string().min(1)).default([]),
+  /**
+   * Secret names for this provider's keys, in the order they are tried. More
+   * than one makes a pool: a throttled key cools down and the next one answers.
+   * Names only, so a config file can never hold a value.
+   */
+  keys: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/)).default([]),
 });
 export type ProviderConfig = z.infer<typeof ProviderSchema>;
 

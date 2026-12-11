@@ -3,11 +3,12 @@
  * write path, and the one thing that must never happen, a value coming back.
  */
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema } from "@eva/config";
 import { FileSecretStore } from "@eva/secrets";
+import { poolFor, resetPools } from "@eva/core";
 import { startUi } from "../src/ui";
 import { mergeProviders } from "../src/providers";
 
@@ -298,5 +299,63 @@ describe("adding a provider from the dashboard", () => {
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toContain("no price line");
     handle.stop();
+  });
+});
+
+describe("the dashboard, with a pool of keys", () => {
+  test("shows every key as a slot with its state, and never the value", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "eva-ui-pool-"));
+    const providerFile = join(dir, "providers.json");
+    writeFileSync(
+      providerFile,
+      JSON.stringify({
+        providers: {
+          pool: { baseURL: "https://api.test/v1", kind: "openai-compatible", models: ["m"], keys: ["POOL_KEY_A", "POOL_KEY_B"] },
+        },
+      }),
+    );
+    const store = new FileSecretStore(mkdtempSync(join(tmpdir(), "eva-ui-pool-secrets-")));
+    store.set("POOL_KEY_A", "value-of-key-a");
+    store.set("POOL_KEY_B", "value-of-key-b");
+    resetPools();
+    const handle = startUi({
+      store,
+      config: config({
+        providers: {
+          pool: {
+            kind: "openai-compatible",
+            baseURL: "https://api.test/v1",
+            apiKey: "env:POOL_KEY_A",
+            models: ["m"],
+            keys: ["POOL_KEY_A", "POOL_KEY_B"],
+          },
+        },
+      }),
+      providerFile,
+      modelCache: join(dir, "models.json"),
+      port: 0,
+    });
+    const rows = () =>
+      fetch(`http://127.0.0.1:${handle.port}/api/providers`, { headers: { "x-eva-session": handle.token } })
+        .then((response) => response.json())
+        .then((body: unknown) => {
+          const data = body as {
+            providers: Array<{ name: string; keySet: boolean; slots: Array<{ name: string; state: string }> }>;
+          };
+          return data.providers.find((provider) => provider.name === "pool");
+        });
+
+    const before = await rows();
+    expect(before?.keySet).toBe(true);
+    expect(before?.slots.map((slot) => slot.name)).toEqual(["POOL_KEY_A", "POOL_KEY_B"]);
+    expect(before?.slots.every((slot) => slot.state === "ready")).toBe(true);
+    expect(JSON.stringify(before)).not.toContain("value-of-key");
+
+    poolFor("pool", ["POOL_KEY_A", "POOL_KEY_B"]).cool("POOL_KEY_A", { reason: "429" });
+    const after = await rows();
+    expect(after?.slots[0]).toMatchObject({ name: "POOL_KEY_A", state: "cooling" });
+    expect(after?.slots[1]).toMatchObject({ name: "POOL_KEY_B", state: "ready" });
+    handle.stop();
+    resetPools();
   });
 });

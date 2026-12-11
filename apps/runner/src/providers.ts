@@ -22,6 +22,8 @@ export type CustomProvider = {
   kind?: "openai-compatible" | "anthropic" | "openai";
   /** Known ids, used before discovery has answered and if it cannot. */
   models?: string[];
+  /** Secret names for this provider's keys, in the order they are tried. */
+  keys?: string[];
   prices?: Record<string, CatalogPrice>;
 };
 
@@ -47,6 +49,9 @@ export function readProviderFile(path: string): ProviderRead {
         baseURL: entry.baseURL.replace(/\/$/, ""),
         kind: entry.kind ?? "openai-compatible",
         ...(Array.isArray(entry.models) ? { models: entry.models.filter((id) => typeof id === "string") } : {}),
+        ...(Array.isArray(entry.keys)
+          ? { keys: entry.keys.filter((name) => typeof name === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name)) }
+          : {}),
         ...(entry.prices ? { prices: entry.prices } : {}),
       };
     }
@@ -81,6 +86,7 @@ export function mergeProviders(config: EvaConfig, file: ProviderFile, catalog = 
       baseURL: entry.baseURL,
       ...(entry.keyName ? { apiKey: `env:${entry.keyName}` } : {}),
       models: [],
+      keys: [],
     };
     for (const [model, price] of Object.entries(entry.prices ?? {})) {
       prices[`${name}/${model}`] = price;
@@ -93,6 +99,7 @@ export function mergeProviders(config: EvaConfig, file: ProviderFile, catalog = 
       baseURL: entry.baseURL,
       apiKey: `env:${keyNameFor(name)}`,
       models: entry.models ?? [],
+      keys: entry.keys ?? [],
     };
     for (const [model, price] of Object.entries(entry.prices ?? {})) {
       prices[`${name}/${model}`] = price;

@@ -122,6 +122,23 @@ dashboard's Providers section with a name, a base URL and a key; it is stored in
 `eva.config.ts` keeps the roles, the workspace, voice and the caps, and nothing
 else.
 
+**Several keys for one provider.** A provider entry may name more than one key,
+in the order they should be tried:
+
+```json
+{ "providers": { "groq": { "baseURL": "https://api.groq.com/openai/v1",
+                           "keys": ["GROQ_API_KEY", "GROQ_KEY_2"] } } }
+```
+
+The names live in `~/.eva/providers.json`; the values stay in the keyring. A 429
+or a quota error moves the call to the next key and puts the one that was
+throttled to sleep for its `Retry-After` (a minute when the provider does not
+say, capped at fifteen). The same pool covers the model call and model discovery,
+so a throttled key is rotated out of the way in both. When every key is cooling,
+the error says so and names each key with its reason and when it comes back,
+rather than passing a provider error through. The dashboard shows each key as a
+slot with its state and never its value.
+
 `eva status` shows every provider, whether its key is set, and the host list the
 egress wrapper allows. It never prints a key.
 

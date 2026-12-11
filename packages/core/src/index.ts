@@ -46,3 +46,4 @@ export {
   type SpawnOrigin,
   type ToolHandler,
 } from "./tools-bridge";
+export * from "./pool";

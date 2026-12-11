@@ -19,6 +19,7 @@ import {
 } from "@eva/config";
 import { resolveKeyRef, type SecretStore } from "@eva/secrets";
 import { createStubModel, type StubScript } from "./stub-provider";
+import { transportFor } from "./pool";
 import { withProviderSafeToolNames } from "./tool-names";
 
 export type ResolvedModel = { ref: string; model: LanguageModel };
@@ -28,6 +29,8 @@ export type ModelOptions = {
   stubScript?: StubScript[];
   /** Where `keyring:NAME` and unset `env:NAME` references are looked up. */
   secrets?: SecretStore;
+  /** The transport under a key pool. Injected by the tests. */
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 };
 
 export function resolveModel(ref: string, config: EvaConfig, options: ModelOptions = {}): ResolvedModel {
@@ -35,6 +38,20 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
   const entry: ProviderConfig | undefined = config.providers[provider];
   const kind = providerKind(provider, entry);
   const label = `${ref} apiKey`;
+  // Several keys for one provider: the call goes through a pool, so a 429 on the
+  // first key is a rotation rather than a failed run.
+  const pooled = entry
+    ? transportFor(
+        provider,
+        { ...(entry.keys ? { keys: entry.keys } : {}), kind },
+        (name) => resolveKeyRef(`env:${name}`, `${provider} ${name}`, options.secrets) ?? "",
+        { ...(options.secrets ? { store: options.secrets } : {}), ...(options.fetch ? { fetch: options.fetch } : {}) },
+      )
+    : undefined;
+  // The provider factories type `fetch` as the global one, which carries Bun's
+  // `preconnect` helper. A pool only needs the call signature, and the cast says
+  // exactly that rather than widening the pool to match a runtime detail.
+  const transport = pooled ? { fetch: pooled as unknown as typeof fetch } : {};
 
   if (kind === "stub") {
     return { ref, model: createStubModel(modelId, options.stubScript ?? []) };
@@ -47,6 +64,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
       model: withProviderSafeToolNames(
         createAnthropic({
           apiKey,
+          ...transport,
           headers: entry?.headers,
           ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
         })(modelId),
@@ -61,6 +79,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
       model: withProviderSafeToolNames(
         createOpenAI({
           apiKey,
+          ...transport,
           headers: entry?.headers,
           ...(entry?.baseURL ? { baseURL: entry.baseURL } : {}),
         })(modelId),
@@ -80,6 +99,7 @@ export function resolveModel(ref: string, config: EvaConfig, options: ModelOptio
   const compatible = createOpenAICompatible({
     name: provider,
     baseURL: entry.baseURL,
+    ...transport,
     ...(apiKey ? { apiKey } : {}),
     ...(entry.headers ? { headers: entry.headers } : {}),
   });

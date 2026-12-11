@@ -105,7 +105,14 @@ export function providerEntry(
   const entry = config.providers[provider];
   if (entry) return entry;
   const builtIn = BUILT_IN_DEFAULTS[provider];
-  return builtIn ? { kind: provider === "stub" ? "stub" : "openai-compatible", models: builtIn.models, ...(builtIn.modelId ? { modelId: builtIn.modelId } : {}) } : undefined;
+  return builtIn
+    ? {
+        kind: provider === "stub" ? "stub" : "openai-compatible",
+        models: builtIn.models,
+        keys: [],
+        ...(builtIn.modelId ? { modelId: builtIn.modelId } : {}),
+      }
+    : undefined;
 }
 
 /** Every model id a provider declares, its default first. */
