@@ -117,6 +117,11 @@
     return id;
   }
 
+  // The inventory lives on its own route, and it takes the session token like
+  // the stream does: a link with no token would be a page that cannot be read.
+  const inventoryLink = document.getElementById("head-inventory");
+  if (inventoryLink) inventoryLink.setAttribute("href", `/inventory?t=${encodeURIComponent(token)}`);
+
   // The cards are shadcn's Card, mounted by src/controls.tsx. This function only
   // says which cards are on screen; each decision goes back over the same route
   // it always did, with the id and hash the runner minted for that card. One

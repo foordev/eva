@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import { ask, createVoice, type AgentEvent, type ApprovalRequest, type Voice } from "@eva/core";
 import { activeModel, modelProblem, runtimeConfig, expandHome, type EvaConfig } from "@eva/config";
 import { ensureBundle } from "./page-bundle";
+import { readInventory, renderInventory } from "./inventory";
 import {
   countFacts,
   deleteConversation,
@@ -467,6 +468,38 @@ export function startPage(options: PageOptions): PageHandle {
     // Loopback is not enough on its own: any page in this browser can reach it.
     const host = request.headers.get("host") ?? "";
     if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return json({}, 403);
+
+    // The inventory: one surface for what this eva can do, read from the runner's
+    // own registry and config at request time. It is its own route rather than a
+    // column on the page, because it answers a different question from the one
+    // the page answers and it must not compete with the conversation.
+    if (url.pathname === "/inventory" && request.method === "GET") {
+      if (url.searchParams.get("t") !== token) return json({}, 403);
+      const inventory = readInventory({
+        config: options.config,
+        policy: options.policy,
+        ...(options.store ? { store: options.store } : {}),
+        voice: voice.available,
+        dashboardUrl: `http://127.0.0.1:7788`,
+        pageUrl: `http://127.0.0.1:${port}/#${token}`,
+      });
+      return new Response(renderInventory(inventory, {
+        config: options.config,
+        policy: options.policy,
+        ...(options.store ? { store: options.store } : {}),
+        voice: voice.available,
+        dashboardUrl: `http://127.0.0.1:7788`,
+        pageUrl: `http://127.0.0.1:${port}/#${token}`,
+      }), {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+          "x-frame-options": "DENY",
+          "referrer-policy": "no-referrer",
+        },
+      });
+    }
 
     if (url.pathname === "/events" && request.method === "GET") {
       // EventSource cannot set a header, so the stream takes the token as a
