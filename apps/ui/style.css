@@ -168,6 +168,10 @@ html, body {
 .card-actions button.allow { color: #ffe2b8; border-color: rgba(255,182,72,0.5); }
 .card-actions button:hover { background: rgba(255,255,255,0.05); }
 .card-actions button:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+/* The chat you are reading, marked in the rail. */
+.card.chat { cursor: pointer; }
+.card.chat:hover, .card.chat:focus-visible { border-color: rgba(255, 255, 255, 0.14); }
+.card.chat.active { border-color: rgba(139, 123, 255, 0.45); background: rgba(139, 123, 255, 0.06); }
 
 /* The transcript owns the space that is left, scrolls inside it, and never
    reaches under the composer. Flex with min-height: 0 is what makes that true;

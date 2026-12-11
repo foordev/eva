@@ -1,5 +1,6 @@
 export { ask, type AgentEvent, type AskOptions, type AskResult } from "./agent";
 export { resolveModel, type ModelOptions, type ResolvedModel } from "./models";
+export { MAX_RETRY_WAIT_MS, DEFAULT_RATE_LIMIT_WAIT_MS, plannedWaitMs, retryWaitMs } from "./retry";
 export {
   PROVIDER_MAX_NAME_LENGTH,
   PROVIDER_SAFE_NAME,

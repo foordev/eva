@@ -20,6 +20,7 @@
     thinking: [124, 150, 255],
     acting: [139, 123, 255],
     waiting_approval: [255, 182, 72],
+    waiting: [214, 150, 96],
     speaking: [95, 211, 255],
     error: [255, 93, 93],
     offline: [120, 128, 158],

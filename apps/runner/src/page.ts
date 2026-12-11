@@ -35,6 +35,7 @@ export type UiState =
   | "thinking"
   | "acting"
   | "waiting_approval"
+  | "waiting"
   | "speaking"
   | "error";
 
@@ -90,6 +91,18 @@ type Snapshot = {
     messages: number;
   }>;
   transcript: Array<{ role: string; content: string; created_at: string }>;
+  /** A provider wait in progress, so a page opened mid-wait shows the countdown. */
+  waiting: {
+    provider: string;
+    askedMs: number;
+    waitMs: number;
+    attempt: number;
+    attempts: number;
+    remainingMs: number;
+    capped: boolean;
+  } | null;
+  /** The chat the transcript is showing, so the rail can mark it. */
+  openId: string | null;
 };
 
 const json = (body: unknown, status = 200): Response =>
@@ -106,6 +119,11 @@ const STATIC: Record<string, string> = {
   "/preview.html": "preview.html",
   "/preview.js": "preview.js",
   "/preview.css": "preview.css",
+  // The React build of the chat column: shadcn's AI Elements message list.
+  // Built by `bun run build` in apps/ui, so it is absent from a bare checkout.
+  "/ui-next": "ui-next.html",
+  "/ui-next.js": "dist/ui-next.js",
+  "/ui-next.css": "dist/ui-next.css",
 };
 
 export function startPage(options: PageOptions): PageHandle {
@@ -124,6 +142,8 @@ export function startPage(options: PageOptions): PageHandle {
 
   let seq = 0;
   let state: UiState = "idle";
+  /** The wait in progress, if any, so a page opened mid-wait can show it. */
+  let waiting: { provider: string; askedMs: number; waitMs: number; attempt: number; attempts: number; until: number } | null = null;
   let runId: string | null = null;
   let card: Card | null = null;
   const transcript: Array<{ role: string; content: string; created_at: string }> = [];
@@ -132,6 +152,12 @@ export function startPage(options: PageOptions): PageHandle {
     null;
   let currentRun: AbortController | null = null;
   let conversationInFlight: string | null = null;
+  /**
+   * The conversation the page is showing. A reopened chat is continued by the
+   * next message rather than forked into a new one, which is what a person
+   * means when they click an old chat and carry on typing.
+   */
+  let openId: string | null = null;
 
   const send = (event: Record<string, unknown>) => {
     const chunk = `data: ${JSON.stringify(event)}\n\n`;
@@ -145,6 +171,9 @@ export function startPage(options: PageOptions): PageHandle {
   };
 
   const setState = (next: UiState, detail?: string) => {
+    // Any state that is not "waiting" ends the wait, so a page opened later
+    // never shows a countdown for a wait that is over.
+    if (next !== "waiting") waiting = null;
     if (state === next && detail === undefined) return;
     state = next;
     seq += 1;
@@ -153,6 +182,18 @@ export function startPage(options: PageOptions): PageHandle {
 
   const snapshot = (): Snapshot => ({
     seq,
+    waiting: waiting
+      ? {
+          provider: waiting.provider,
+          askedMs: waiting.askedMs,
+          waitMs: waiting.waitMs,
+          attempt: waiting.attempt,
+          attempts: waiting.attempts,
+          remainingMs: Math.max(0, waiting.until - Date.now()),
+          capped: waiting.waitMs < waiting.askedMs,
+        }
+      : null,
+    openId,
     state,
     runId,
     card,
@@ -242,12 +283,35 @@ export function startPage(options: PageOptions): PageHandle {
           policy: options.policy,
           ...(options.store ? { secrets: options.store } : {}),
           signal: controller.signal,
+          ...(openId ? { conversationId: openId } : {}),
           onText: (delta) => send({ type: "text", delta }),
           onEvent: (event: AgentEvent) => {
             if (event.type === "tool-phase") {
               setState(event.phase === "start" ? "acting" : "thinking", event.tool);
             }
             if (event.type === "fallback") setState("thinking", `fallback to ${event.to}`);
+            if (event.type === "waiting") {
+              // A provider asked for time. Say so, and say how long, because a
+              // run that is silently asleep looks exactly like a run that hung.
+              waiting = {
+                provider: event.provider,
+                askedMs: event.askedMs,
+                waitMs: event.waitMs,
+                attempt: event.attempt,
+                attempts: event.attempts,
+                until: Date.now() + event.waitMs,
+              };
+              setState("waiting", `waiting ${Math.round(event.waitMs / 1000)}s on ${event.provider}`);
+              send({
+                type: "waiting",
+                provider: event.provider,
+                askedMs: event.askedMs,
+                waitMs: event.waitMs,
+                attempt: event.attempt,
+                attempts: event.attempts,
+                capped: event.waitMs < event.askedMs,
+              });
+            }
             if (event.type === "run") {
               runId = event.runId;
               send({ type: "run", runId: event.runId });
@@ -257,6 +321,7 @@ export function startPage(options: PageOptions): PageHandle {
         text,
       );
       conversationInFlight = result.conversationId;
+      openId = result.conversationId;
       transcript.push({
         role: "assistant",
         content: result.text,
@@ -471,6 +536,25 @@ export function startPage(options: PageOptions): PageHandle {
       return json({ state });
     }
 
+    if (url.pathname === "/api/conversations/open" && request.method === "POST") {
+      const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
+      const id = typeof body?.id === "string" ? body.id : "";
+      if (!id) return json({ error: "no conversation given" }, 400);
+      // The in-flight guard: loading another chat into the transcript while a
+      // run is streaming into the one on screen would interleave two chats.
+      if (currentRun) return json({ error: "a run is already going" }, 409);
+      const rows = recentMessageRows(options.db, id, 40);
+      if (rows.length === 0) return json({ error: "that chat has no messages" }, 404);
+      transcript.length = 0;
+      for (const row of rows) {
+        transcript.push({ role: row.role, content: row.content, created_at: row.created_at });
+      }
+      openId = id;
+      conversationInFlight = null;
+      send({ type: "snapshot", snapshot: snapshot() });
+      return json({ id, messages: rows.length });
+    }
+
     if (url.pathname === "/api/conversations/delete" && request.method === "POST") {
       const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
       const id = typeof body?.id === "string" ? body.id : "";
@@ -481,6 +565,11 @@ export function startPage(options: PageOptions): PageHandle {
         return json({ error: "that chat has a run in flight" }, 409);
       }
       const removed = deleteConversation(options.db, id);
+      if (openId === id) {
+        openId = null;
+        transcript.length = 0;
+        send({ type: "snapshot", snapshot: snapshot() });
+      }
       send({ type: "chats", chats: recentConversations(options.db, 8) });
       return json({ id, ...removed });
     }

@@ -24,6 +24,7 @@ import type { PolicyContext } from "@eva/tools";
 import { assembleContext } from "./context";
 import { memoryHandlers } from "./handlers";
 import { resolveModel, type ModelOptions } from "./models";
+import { plannedWaitMs, retryWaitMs } from "./retry";
 import { SYSTEM_PROMPT } from "./prompt";
 import { maybeSummarise } from "./summarise";
 import {
@@ -102,6 +103,15 @@ export type AskOptions = {
 
 export type AgentEvent =
   | { type: "fallback"; from: string; to: string; error: string }
+  | {
+      /** A provider asked for time. The page shows the wait rather than a stall. */
+      type: "waiting";
+      provider: string;
+      askedMs: number;
+      waitMs: number;
+      attempt: number;
+      attempts: number;
+    }
   | { type: "tool"; tool: string; decision: string; status: string; rule: string }
   | { type: "run"; runId: string }
   | { type: "spawn"; runId: string; job: string; depth: number }
@@ -194,9 +204,19 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
     ...options.handlers,
   };
 
-  for (const [index, ref] of chain.entries()) {
+  // One queue, walked once. A provider that answers with a rate limit gets one
+  // more attempt after the wait it asked for, and only the last provider in the
+  // chain gets it: when another provider is left, its quota is untouched and
+  // falling through beats sleeping. Before this, every provider was tried in the
+  // same second, which cannot clear a limit that asks for sixty.
+  const queue = [...chain];
+  let waitedForLast = false;
+  let attempts = 0;
+  for (let index = 0; index < queue.length; index += 1) {
+    const ref = queue[index] as string;
     if (stopped) break;
-    const next = chain[index + 1];
+    attempts += 1;
+    const next = queue[index + 1];
     const hostTools = createHostTools({
       policy: options.policy,
       approve: options.approve,
@@ -248,6 +268,11 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       const result = streamText({
         model,
         system: systemPrompt,
+        // Retries belong to the loop below, not to the SDK. The SDK's default is
+        // two silent retries with its own backoff, which is how a 60 second
+        // retry-after became three attempts inside two seconds and a run that
+        // could never clear. One place owns the wait, and it can report it.
+        maxRetries: 0,
         ...(context ? { messages: context.messages } : { prompt }),
         tools: hostTools.tools,
         stopWhen: isStepCount(maxSteps),
@@ -369,10 +394,32 @@ export async function ask(options: AskOptions, prompt: string): Promise<AskResul
       lastError = new Error(redact(raw));
       // Once text has reached the user, a silent restart would be a lie.
       if (emitted) break;
+      const asked = retryWaitMs(error);
+      if (asked !== null && !next && !waitedForLast && !stopped) {
+        waitedForLast = true;
+        const waitMs = plannedWaitMs(asked);
+        options.onEvent?.({
+          type: "waiting",
+          provider: ref,
+          askedMs: asked,
+          waitMs,
+          attempt: attempts,
+          attempts: queue.length + 1,
+        });
+        await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+        if (stopped) break;
+        queue.push(ref);
+        continue;
+      }
       if (next) options.onEvent?.({ type: "fallback", from: ref, to: next, error: lastError.message });
     }
   }
 
-  finishRun(db, runId, { status: "error", role, error: lastError?.message ?? "no model answered" });
-  throw lastError ?? new Error("no model in the chain answered");
+  const reason = lastError?.message ?? "no model answered";
+  finishRun(db, runId, { status: "error", role, error: reason });
+  // The attempt count is part of the message on purpose: "it failed" is a
+  // different thing to read than "it failed after four attempts, one of them a
+  // wait the provider asked for".
+  const counted = attempts > 1 ? `${reason} (${attempts} attempts)` : reason;
+  throw new Error(counted);
 }

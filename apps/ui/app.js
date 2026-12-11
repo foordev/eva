@@ -32,11 +32,13 @@
   const note = document.getElementById("bar-note");
 
   const el = (id) => document.getElementById(id);
+  let openChatId = null;
   const STATE_NOTE = {
     idle: "runner up, nothing in flight",
     thinking: "a model call is in flight",
     acting: "a tool is running",
     waiting_approval: "a card is waiting for you",
+    waiting: "waiting on the provider",
     speaking: "speaking",
     listening: "microphone open",
     error: "the last run failed",
@@ -165,6 +167,54 @@
     });
   }
 
+  // A rate limit is a wait, not a failure, so it gets a dialog with a live
+  // countdown and one button that stops the run. It closes itself the moment
+  // the runner says something else happened, so it never sits over an answer.
+  let waitingTimer = null;
+  function closeWaiting() {
+    if (waitingTimer === null) return;
+    clearInterval(waitingTimer);
+    waitingTimer = null;
+    if (dialog.open) dialog.close();
+  }
+
+  function showWaiting(event) {
+    const asked = Math.round(event.askedMs / 1000);
+    const wait = Math.round(event.waitMs / 1000);
+    const until = Date.now() + event.waitMs;
+    const line = () => {
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      const capped = event.capped ? ` (capped from ${asked}s)` : "";
+      return `${event.provider} is rate limiting. eva waits ${wait}s${capped}, then tries again: attempt ${event.attempt + 1} of ${event.attempts}. ${left}s left.`;
+    };
+    document.getElementById("dialog-kind").textContent = "waiting on the provider";
+    document.getElementById("dialog-title").textContent = "Not stuck, waiting";
+    const text = document.getElementById("dialog-text");
+    text.textContent = line();
+    const cancel = document.getElementById("dialog-cancel");
+    const confirm = document.getElementById("dialog-confirm");
+    cancel.hidden = true;
+    confirm.textContent = "stop the run";
+    confirm.onclick = () => {
+      closeWaiting();
+      void fetch("/api/stop", {
+        method: "POST",
+        headers: { "x-eva-session": token, "content-type": "application/json" },
+        body: "{}",
+      }).catch(() => null);
+    };
+    dialog.oncancel = (e) => e.preventDefault();
+    if (!dialog.open) dialog.showModal();
+    clearInterval(waitingTimer);
+    waitingTimer = setInterval(() => {
+      if (Date.now() >= until) {
+        text.textContent = `${event.provider} is still limiting. Sending the retry now.`;
+        return;
+      }
+      text.textContent = line();
+    }, 500);
+  }
+
   function renderChats(chats) {
     chatsBox.replaceChildren();
     for (const chat of chats || []) {
@@ -198,6 +248,34 @@
           body: JSON.stringify({ id: chat.id }),
         }).catch(() => null);
       });
+      box.classList.toggle("active", chat.id === openChatId);
+      box.tabIndex = 0;
+      box.setAttribute("role", "button");
+      box.setAttribute("aria-label", `open ${title.textContent}`);
+      const open = async () => {
+        if (chat.id === openChatId) return;
+        const response = await fetch("/api/conversations/open", {
+          method: "POST",
+          headers: { "x-eva-session": token, "content-type": "application/json" },
+          body: JSON.stringify({ id: chat.id }),
+        }).catch(() => null);
+        if (response && response.status === 409) {
+          await showDialog({
+            kind: "busy",
+            title: "A run is going",
+            text: "This chat cannot be opened while a run is writing into another one. Stop the run, then open it.",
+          });
+        }
+      };
+      box.addEventListener("click", open);
+      box.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          void open();
+        }
+      });
+      // The delete button sits inside the card, so it must not also open it.
+      remove.addEventListener("click", (event) => event.stopPropagation());
       box.append(remove, title, when);
       chatsBox.append(box);
     }
@@ -215,6 +293,12 @@
       document.querySelector(".presence").classList.toggle("compact", (snap.transcript || []).length > 0);
       for (const message of snap.transcript || []) {
         if (message.role === "user" || message.role === "assistant") addMessage(message.role, message.content);
+      }
+      openChatId = snap.openId || null;
+      if (snap.waiting) {
+        showWaiting({ ...snap.waiting, waitMs: snap.waiting.remainingMs });
+      } else {
+        closeWaiting();
       }
       card = snap.card;
       renderCard();
@@ -237,6 +321,8 @@
       return;
     }
 
+    if (event.type === "waiting") showWaiting(event);
+    if (event.type === "state" || event.type === "message-end" || event.type === "text") closeWaiting();
     if (event.type === "state" && event.seq > seq) {
       seq = event.seq;
       el("t-seq").textContent = String(seq);

@@ -5,14 +5,16 @@
   "license": "MIT",
   "workspaces": [
     "apps/runner",
-    "packages/*"
+    "packages/*",
+    "apps/ui"
   ],
   "scripts": {
     "chat": "bun run apps/runner/src/index.ts chat",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "dev": "bun run apps/runner/src/index.ts chat",
-    "build": "bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner"
+    "build": "bun build --compile apps/runner/src/index.ts --outfile dist/eva-runner",
+    "build:ui": "cd apps/ui && bun run build"
   },
   "devDependencies": {
     "@types/bun": "latest",
